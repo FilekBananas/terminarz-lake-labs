@@ -120,7 +120,7 @@ def k15_forbidden_match(lm: LeagueModel) -> None:
 def k16_separated_matches(lm: LeagueModel) -> None:
     """K16: wszystkie wystąpienia dwóch meczów (z rewanżami) oddalone o co najmniej `min_gap` kolejek."""
     L, x = lm.L, lm.x
-    occ = [0, L] if lm.inst.mirrored else [0]
+    occ = [0, L] if lm.inst.legs == 2 else [0]
     for sm in lm.inst.separated_matches:
         (a, b), (c, d) = ((lm.idx[p], lm.idx[q]) for p, q in sm["matches"])
         gap, lit = sm["min_gap"], lm.guard(sm["id"])

@@ -121,7 +121,7 @@ class LeagueModel:
         for (i, j, r), v in self.x.items():
             if value(v):
                 out.append((r + 1, teams[i], teams[j]))
-                if self.inst.mirrored:
+                if self.inst.legs == 2:  # wiosna zawsze jako odbicie (model nie ma osobnych zmiennych)
                     out.append((r + 1 + self.L, teams[j], teams[i]))
         out.sort()
         return out

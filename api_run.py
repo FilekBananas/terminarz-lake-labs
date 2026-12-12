@@ -32,7 +32,7 @@ def api_key() -> str:
 
 
 def call(path: str, method: str = "GET", body: bytes | None = None) -> dict:
-    for attempt in range(5):
+    for attempt in range(8):
         req = urllib.request.Request(f"{URL}{path}", data=body, method=method,
                                      headers={"X-API-Key": api_key(), "Content-Type": "application/json"})
         try:
@@ -43,7 +43,10 @@ def call(path: str, method: str = "GET", body: bytes | None = None) -> dict:
                 time.sleep(float(e.headers.get("Retry-After", 2)))
                 continue
             raise SystemExit(f"HTTP {e.code} {path}: {e.read().decode('utf-8', 'replace')}")
-    raise SystemExit("API ciągle odpowiada 429")
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:  # sieć na sali bywa kapryśna
+            print(f"      sieć: {e}; ponawiam", file=sys.stderr)
+            time.sleep(2 + 2 * attempt)
+    raise SystemExit("API nie odpowiada")
 
 
 def run_once(kind: str, test: str | None = None) -> dict:
@@ -81,10 +84,18 @@ def main(argv):
     if argv and argv[0] == "sweep":   # każdy nazwany test z puli: <rodzaj>_p01..pNN
         kinds = call("/kinds")
         wanted = argv[1:] or list(kinds)
+        done = call("/status").get("tests", {})
         for _ in range(repeat):
             for kind in wanted:
                 for i in range(1, kinds[kind] + 1):
-                    run_once(kind, f"{kind}_p{i:02d}")
+                    name = f"{kind}_p{i:02d}"
+                    best = done.get(name, {})
+                    if best.get("passed") and all(v == 1.0 for v in best.get("best_scores", {}).values()):
+                        continue  # ten test ma już komplet punktów
+                    try:
+                        run_once(kind, name)
+                    except SystemExit as e:
+                        print(f"{kind:5s} {name:12s} POMINIĘTY: {e}")
                     time.sleep(2.2)
     else:
         kinds = list(call("/kinds")) if argv == ["all"] else argv
