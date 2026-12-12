@@ -244,6 +244,7 @@ def assign_referees(data: dict, matches: list[dict], time_limit: float = 5.0, wo
                       "avg_km": round(kms[k] / loads[k]) if loads[k] else 0} for k in range(K)],
         "matches": per_match,
         "team_cities": tc,
+        "coords": {c: CITIES[c] for c in sorted(set(tc.values()) | {r["city"] for r in refs})},
         "rules": ["Sędzia nie prowadzi meczu drużyny ze swojego miasta (twardo).",
                   "Najwyżej jeden mecz na sędziego w kolejce (twardo).",
                   f"Od {lo} do {hi} meczów na sędziego w sezonie (sprawiedliwość).",
