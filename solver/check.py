@@ -40,7 +40,7 @@ def hard_violations(inst: Instance, matches) -> list[str]:
         if len(idle) != (1 if inst.has_byes else 0):
             out.append(f"H2: {len(idle)} idle teams in round {r}")
     seen = defaultdict(int)                                       # H3 + lustro
-    for r, h, a in s.matches:
+    for _, h, a in s.matches:
         seen[(h, a) if inst.legs == 2 else frozenset((h, a))] += 1
     need = [(h, a) for h in teams for a in teams if h != a] if inst.legs == 2 else \
         [frozenset((h, a)) for i, h in enumerate(teams) for a in teams[i + 1:]]

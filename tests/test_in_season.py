@@ -87,7 +87,7 @@ def test_dirty_rounds_cover_every_kind_of_condition(season9):
     late = sorted(m for m in season9 if m[0] > P)
     (r1, h1, a1), (r2, h2, a2) = late[0], late[-1]
     homes = {}
-    for r, h, a in late:
+    for r, h, _a in late:
         homes.setdefault(r, []).append(h)
     r3 = max(homes)
 
@@ -111,7 +111,7 @@ def test_dirty_rounds_cover_every_kind_of_condition(season9):
             assert dirty(security_pairs=[{"id": "B", "teams": [x, y]}]) == (set(), both)
     assert r3 in dirty(security_groups=[{"id": "G", "teams": homes[r3][:3], "max_home": 2}])[1]
     # naruszenia w rozegranych kolejkach nie są do naprawienia
-    r0, h0, a0 = sorted(season9)[0]
+    r0, h0, _ = sorted(season9)[0]
     assert dirty(home_forbidden=[{"id": "Z", "team": h0, "rounds": [r0]}]) == (set(), set())
     # za długa seria (limit ostrzejszy niż w poprzednim terminarzu)
     inst = parse_instance({**_in_season(season9, TEAMS9, played=P), "max_streak": 1})

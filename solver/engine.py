@@ -20,7 +20,6 @@ Bezpieczeństwo wyniku (karta: fałszywa sprzeczność kosztuje punkty):
 """
 from __future__ import annotations
 
-import os
 import random
 import threading
 import time
@@ -129,14 +128,6 @@ def _objective(lm) -> None:
         terms.append((1000, _changes(lm)))
     if any(c in BREAK_OBJECTIVES for c in inst.scored):
         terms.append((1, lm.total_breaks()))
-        if os.environ.get("SOLVER_LB") == "1":
-            lm.m.Add(lm.total_breaks() >= breaks_lower_bound(inst))
-        if os.environ.get("SOLVER_PARITY") == "1" and not inst.has_byes:
-            # W każdej kolejce gospodarzy jest N/2, więc przerw „dom-dom” jest tyle samo co
-            # „wyjazd-wyjazd”: liczba przerw między dwiema kolejkami jest parzysta.
-            for r in range(1, lm.R):
-                k = lm.m.NewIntVar(0, lm.n // 2, f"par{r}")
-                lm.m.Add(sum(lm.brk[i, r] for i in range(lm.n)) == 2 * k)
     if terms:
         lm.m.Minimize(sum(w * t for w, t in terms) if len(terms) > 1 else terms[0][1])
 
@@ -470,12 +461,12 @@ def _solve(inst: Instance, writer: Writer, deadline: float, workers: int, soft, 
                     return "FEASIBLE"
             else:
                 seed = None
-        if seed is None and inc.want_breaks and os.environ.get("SOLVER_NO_RELAX") != "1":
+        if seed is None and inc.want_breaks:
             # Brak idealnego szkieletu: szkielet łamiący jak najmniej warunków jako podpowiedź.
             budget = min(3.0, 0.08 * (deadline - time.monotonic()))
             seed = pattern_schedule(inst, time.monotonic() + budget, workers=min(2, workers), relax=True)
         if (inc.matches is None and inc.want_breaks and inst.legs == 1 and not inst.has_byes
-                and inst.n in CAP_TEAMS and os.environ.get("SOLVER_NO_CAP") != "1"):
+                and inst.n in CAP_TEAMS):
             if _capped_stages(inst, inc, soft, deadline, workers, seed):
                 _log("dowiedzione minimum przerw: koniec bez dalszego liczenia")
                 return "FEASIBLE"
@@ -493,10 +484,6 @@ def _solve(inst: Instance, writer: Writer, deadline: float, workers: int, soft, 
         left = deadline - time.monotonic()
         solver.parameters.max_time_in_seconds = max(0.05, left)
         solver.parameters.num_workers = workers
-        if os.environ.get("SOLVER_INTERLEAVE") == "1":
-            solver.parameters.interleave_search = True
-        if os.environ.get("SOLVER_LINEARIZATION"):
-            solver.parameters.linearization_level = int(os.environ["SOLVER_LINEARIZATION"])
         cb = _Saver(lm, inc)
         guard = None
         if k == 0 and len(phases) > 1:

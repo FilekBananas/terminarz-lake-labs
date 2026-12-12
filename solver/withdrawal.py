@@ -103,7 +103,7 @@ def withdraw(data: dict, matches: list[dict], withdrawn: list[str], played_round
                        + sum(y[k, r] for k in ks for r in win if r > p) <= ms)
     # cel: najkrótszy sezon, potem najmniej przesunięć
     last = md.NewIntVar(p, R, "last")
-    for (k, r), v in y.items():
+    for (_, r), v in y.items():
         md.Add(last >= r).OnlyEnforceIf(v)
     moved = sum(1 - y[k, g[0]] for k, g in enumerate(future))
     md.Minimize(1000 * last + moved)

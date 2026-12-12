@@ -10,15 +10,6 @@ import pytest
 from conftest import TEAMS8, league, public, solve
 
 
-def without(raw: dict, cid: str) -> dict:
-    out = dict(raw)
-    for f in ("tv_picks", "security_pairs", "security_groups", "home_forbidden", "home_required",
-              "forbidden_match", "separated_matches"):
-        if f in out:
-            out[f] = [it for it in out[f] if it["id"] != cid]
-    return out
-
-
 def only(raw: dict, ids: set) -> dict:
     out = dict(raw)
     for f in ("tv_picks", "security_pairs", "security_groups", "home_forbidden", "home_required",

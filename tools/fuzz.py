@@ -166,7 +166,7 @@ def planted_in_season(rnd, n):
     # S2: te same rozegrane kolejki, a w reszcie losowo wymuszone kilka meczów w innych kolejkach
     later = [m for m in s1 if m[0] > played]
     picks = []
-    for k, (r, h, a) in enumerate(rnd.sample(later, 3)):
+    for k, (_, h, a) in enumerate(rnd.sample(later, 3)):
         picks.append({"id": f"X{k}", "round": rnd.randint(played + 1, R), "teams": [h, a]})
     raw2 = {"teams": teams, "legs": 1, "allow_byes": odd, "mode": "in_season", "played_rounds": played,
             "previous_schedule": [{"round": r, "home": h, "away": a} for r, h, a in s1],

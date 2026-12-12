@@ -176,9 +176,9 @@ def tv_slots_dict(raw: dict, teams: list[str], time_limit: float = 15.0, workers
             # Każdy znaleziony terminarz rozstrzyga na „tak” te kolejki, w których para w nim gra,
             # i jest podpowiedzią dla następnych pytań.
             lm.m.ClearHints()
-            for k, v in lm.x.items():
+            for v in lm.x.values():
                 lm.m.AddHint(v, s.Value(v))
-            for (i, r), v in lm.bye.items():
+            for v in lm.bye.values():
                 lm.m.AddHint(v, s.Value(v))
             for k, v in by_index.items():
                 if s.Value(v):

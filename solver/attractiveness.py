@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import itertools
 
-from .referees import _norm, CLUBS, city_of, km
+from .referees import _norm, city_of, km
 
 # Wartości startowe star power (0–100): szacunek siły marki z wielkości bazy kibiców i frekwencji,
 # nowych stadionów, ostatnich sukcesów (mistrzostwa, puchary) i medialności. To nie są dane PZPN –
@@ -140,11 +140,6 @@ def expand(raw: dict) -> dict:
         if isinstance(it, dict):
             out["separated_matches"] += spread_conditions(it)
     return out
-
-
-def base_id(cid: str) -> str:
-    """Id warunku pokazywane operatorowi (`HITY~3~7` → `HITY`)."""
-    return cid.split("~", 1)[0]
 
 
 def analyze(data: dict, matches: list[dict]) -> dict:
