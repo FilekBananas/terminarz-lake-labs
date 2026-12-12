@@ -15,6 +15,7 @@ Bezpieczeństwo wyniku (karta: fałszywa sprzeczność kosztuje punkty):
 """
 from __future__ import annotations
 
+import os
 import time
 
 from ortools.sat.python import cp_model
@@ -87,6 +88,12 @@ def _objective(lm) -> None:
         terms.append((1000, changes))
     if any(c in BREAK_OBJECTIVES for c in inst.scored):
         terms.append((1, lm.total_breaks()))
+        if os.environ.get("SOLVER_PARITY") == "1" and not inst.has_byes:
+            # W każdej kolejce gospodarzy jest N/2, więc przerw „dom-dom” jest tyle samo co
+            # „wyjazd-wyjazd”: liczba przerw między dwiema kolejkami jest parzysta.
+            for r in range(1, lm.R):
+                k = lm.m.NewIntVar(0, lm.n // 2, f"par{r}")
+                lm.m.Add(sum(lm.brk[i, r] for i in range(lm.n)) == 2 * k)
     if terms:
         lm.m.Minimize(sum(w * t for w, t in terms) if len(terms) > 1 else terms[0][1])
 
@@ -144,6 +151,8 @@ def solve(inst: Instance, writer: Writer, deadline: float, workers: int = 8) -> 
         solver = cp_model.CpSolver()
         solver.parameters.max_time_in_seconds = max(0.05, left * share)
         solver.parameters.num_workers = workers
+        if os.environ.get("SOLVER_INTERLEAVE") == "1":
+            solver.parameters.interleave_search = True
         cb = _Saver(lm, inc)
         status = solver.Solve(lm.m, cb)
         inc.flush()
