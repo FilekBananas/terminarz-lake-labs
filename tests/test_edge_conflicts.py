@@ -74,3 +74,17 @@ def test_unknown_fields_are_ignored():
 def test_invalid_input_reason():
     res = solve({"teams": ["A", "B", "C"]})
     assert res["status"] == "INVALID_INPUT"
+
+
+def test_single_round_season_with_k6():
+    # 2 drużyny i 1 runda to sezon z jedną kolejką: K6 nie ma czego ograniczać. Dawniej budowa
+    # modelu z K6 kończyła się wyjątkiem (brak zmiennej przerwy) i wynikiem UNKNOWN zamiast dowodu.
+    from solver.instance import parse_instance
+    from solver.rules import build
+    raw = {"teams": ["A", "B"], "legs": 1, "scored": ["K6"]}
+    build(parse_instance(raw), soft=("K6",))
+    assert solve(raw)["status"] == "FEASIBLE"
+    raw["home_required"] = [{"id": "N1", "team": "A", "rounds": [1]}, {"id": "N2", "team": "B", "rounds": [1]}]
+    res = solve(raw)
+    assert res["status"] == "INFEASIBLE_PROVEN"
+    assert set(res["conflict"]) == {"N1", "N2"}

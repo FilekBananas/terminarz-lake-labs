@@ -137,6 +137,8 @@ CONDITIONS = [h4_tv_picks, h5_security_pairs, k17_security_groups, k13_home_forb
 # ====================================================================== warunki miękkie
 def k6_mild_start_end(lm: LeagueModel) -> None:
     """K6: brak przerw między kolejkami 1–2 i między dwiema ostatnimi."""
+    if lm.R < 2:  # sezon z jedną kolejką (2 drużyny, 1 runda) nie ma przerw
+        return
     for i in range(lm.n):
         lm.m.Add(lm.brk[i, 1] == 0)
         lm.m.Add(lm.brk[i, lm.R - 1] == 0)
