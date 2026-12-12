@@ -87,7 +87,7 @@ const state = {
   undo: null,          // {id, text, data}: ostatnio usunięty warunek z raportu
   jsonDirty: false,
   search: '',
-  view: 'schedule',    // schedule | matrix | report
+  view: 'schedule',    // schedule | matrix | referees | attract | report
   matrixSort: null,    // null | 'desc' | 'asc'
   busy: false,
   gen: 0,              // numer wczytanych danych: wynik policzony dla starszych danych odrzucamy
@@ -599,8 +599,11 @@ function setData(data, name, description = '') {
     baseline: null, diff: null, showDiff: true, gen: state.gen + 1, repair: null, season: null,
   });
   $('#team-search').value = '';
+  Object.assign(refs, { round: 1, shown: null, drawn: null, res: null, key: null });
+  att.before = null;
+  closeListPop();
   closeTeamView();
-  for (const id of ['pick-dialog', 'pair-dialog', 'json-dialog', 'season-dialog']) if ($(`#${id}`).open) $(`#${id}`).close();
+  for (const id of ['pick-dialog', 'pair-dialog', 'json-dialog', 'season-dialog', 'withdraw-dialog']) if ($(`#${id}`).open) $(`#${id}`).close();
   renderAll();
   return true;
 }
@@ -692,13 +695,20 @@ function applyResult(res, snapshot) {
   }
   state.result = res;
   state.resultData = snapshot;
-  state.stale = JSON.stringify(state.data) !== JSON.stringify(snapshot);  // edycja w trakcie liczenia
+  state.stale = JSON.stringify(scheduleData(state.data)) !== JSON.stringify(scheduleData(snapshot));  // edycja w trakcie liczenia
   state.conflictIds = new Set(res.status === 'INFEASIBLE_PROVEN' ? (res.conflict || []) : []);
   state.repair = null;
   if (res.status !== 'FEASIBLE') state.view = 'report';
   else if (state.view === 'report' || prevStatus !== 'FEASIBLE') state.view = 'schedule';
   renderConditions();
   renderResult();
+}
+
+/* Dane bez pól, które nie wpływają na terminarz (kadra sędziów, miasta drużyn). */
+function scheduleData(d) {
+  const out = { ...(d || {}) };
+  for (const k of REF_FIELDS) delete out[k];
+  return out;
 }
 
 /* „Zmieniaj jak najmniej”: dane w trybie zmiany w sezonie bez rozegranych kolejek (albo z tymi,
@@ -1007,6 +1017,11 @@ function renderNotices() {
   if (state.result?.source === 'repair' && !state.stale) {
     html += `<div class="notice info">${icon('i-wand')}<span class="grow">Terminarz pochodzi z propozycji naprawy (bez minimalizacji przerw).</span>
       <button class="btn btn-small btn-secondary" data-action="solve-fresh">${icon('i-refresh')}Przelicz, aby zmniejszyć liczbę przerw</button></div>`;
+  }
+  const w = state.result?.withdraw;
+  if (state.result?.source === 'withdraw' && w && !state.stale) {
+    html += `<div class="notice info">${icon('i-ban')}<span class="grow">Terminarz po wycofaniu: <strong>${esc(w.teams.join(', '))}</strong> po kolejce ${w.after} – odwołane mecze: ${w.cancelled}, przesunięte: ${w.changes}${w.changes ? ' (wyróżnione)' : ''}.
+      „Przelicz terminarz” wraca do pełnej ligi.</span></div>`;
   }
   $('#notices').innerHTML = html;
 }
@@ -1614,7 +1629,7 @@ function renderEmpty() {
 function renderTabs() {
   const res = state.result;
   const feasible = res?.status === 'FEASIBLE';
-  const allowed = { schedule: feasible, matrix: feasible, report: !!res };
+  const allowed = { schedule: feasible, matrix: feasible, referees: feasible, attract: feasible, report: !!res };
   if (!allowed[state.view]) state.view = feasible ? 'schedule' : 'report';
   for (const tab of $$('.tab')) {
     const v = tab.dataset.view;
@@ -1628,8 +1643,11 @@ function renderTabs() {
   dot.classList.toggle('warn', res?.status === 'UNKNOWN');
   $('#panel-schedule').hidden = !(res && state.view === 'schedule');
   $('#panel-matrix').hidden = !(res && state.view === 'matrix');
+  $('#panel-referees').hidden = !(res && state.view === 'referees');
+  $('#panel-attract').hidden = !(res && state.view === 'attract');
   $('#panel-report').hidden = !(res && state.view === 'report');
-  $('#search-box').hidden = !feasible || state.view === 'report';
+  $('#search-box').hidden = !feasible || ['report', 'referees', 'attract'].includes(state.view);
+  $('#withdraw-btn').hidden = !feasible;
   $('#export-schedule').hidden = !feasible;
   $('#export-matrix').hidden = !feasible;
   $('#season-btn').hidden = !feasible;
@@ -1653,6 +1671,8 @@ function renderResult() {
   renderTeamList();
   if (state.model) { renderSchedule(); renderMatrix(); } else { $('#panel-schedule').innerHTML = ''; $('#panel-matrix').innerHTML = ''; }
   renderReport();
+  if (state.view === 'referees') ensureReferees(); else if (!state.model) renderReferees();
+  if (state.view === 'attract') ensureAttractiveness(); else if (!state.model) renderAttractiveness();
   // Otwarty „Sezon drużyny” odświeżamy nowym wynikiem albo zamykamy, gdy terminarza już nie ma.
   if (state.teamView) {
     if (state.model?.teams.includes(state.teamView)) renderTeamView(); else closeTeamView();
@@ -1756,6 +1776,8 @@ function setView(view) {
   if ($(`.tab[data-view="${view}"]`)?.disabled) return;
   state.view = view;
   renderTabs();
+  if (view === 'referees') ensureReferees();
+  if (view === 'attract') ensureAttractiveness();
 }
 
 function renderAll() {
@@ -1868,7 +1890,7 @@ function loadFile(file) {
 // ============================================================ dane ligi jako plik (eksport)
 const DATA_KEY_ORDER = ['schema_version', 'teams', 'legs', 'allow_byes', 'max_streak', 'max_breaks_per_team',
   'tv_picks', 'security_pairs', 'security_groups', 'home_forbidden', 'home_required', 'forbidden_match', 'separated_matches',
-  'mode', 'played_rounds', 'previous_schedule', 'new_tv_picks', 'scored'];
+  'mode', 'played_rounds', 'previous_schedule', 'new_tv_picks', 'scored', 'team_cities', 'referees'];
 
 /* Dane gotowe do zapisu jako plik wejściowy solvera: znane pola w stałej kolejności, bez pustych gospodarzy. */
 function exportableData(d) {
@@ -2139,8 +2161,14 @@ function renderOtherConditions() {
   for (const w of v.warnings) warnBy.set(w.id, [...(warnBy.get(w.id) || []), w.msg]);
   const items = [];
   for (const field of OTHER_FIELDS) listOf(d, field).forEach((it, index) => items.push({ field, index, it: it && typeof it === 'object' ? it : {} }));
-  $('#other-count').textContent = items.length ? String(items.length) : '';
-  $('#other-list').innerHTML = !d ? '' : items.length ? items.map(({ field, index, it }) => {
+  const sh = d?.spread_hits && typeof d.spread_hits === 'object' && !Array.isArray(d.spread_hits) ? d.spread_hits : null;
+  $('#other-count').textContent = items.length + (sh ? 1 : 0) ? String(items.length + (sh ? 1 : 0)) : '';
+  const shRow = sh ? `<li class="cond-row" data-id="${esc(sh.id || 'HITY')}">
+      <button class="cond-main" data-action="att-open" title="Rozłożenie hitów ${esc(sh.id || 'HITY')} – zobacz zakładkę Atrakcyjność">
+        <span class="kind-ico kind-tv">${icon('i-star')}</span><span class="cond-sent">Hity sezonu (${(sh.matches || []).length} meczów) w różnych kolejkach</span></button>
+      <button class="icon-btn" data-action="att-unspread" title="Usuń ${esc(sh.id || 'HITY')}" aria-label="Usuń ${esc(sh.id || 'HITY')}">${icon('i-trash')}</button>
+    </li>` : '';
+  $('#other-list').innerHTML = !d ? '' : shRow + (items.length ? items.map(({ field, index, it }) => {
     const k = KIND[field];
     const err = errIds.has(it.id);
     const warns = warnBy.get(it.id);
@@ -2153,7 +2181,7 @@ function renderOtherConditions() {
       </button>
       <button class="icon-btn" data-action="del-cond" data-id="${esc(it.id)}" title="Usuń ${esc(it.id)}" aria-label="Usuń ${esc(it.id)}">${icon('i-trash')}</button>
     </li>`;
-  }).join('') : '<li class="list-empty">Brak innych ograniczeń.</li>';
+  }).join('') : sh ? '' : '<li class="list-empty">Brak innych ograniczeń.</li>');
   $('#other-add-list').innerHTML = OTHER_TYPES.map((t) => `<button class="menu-item" role="menuitem" data-action="other-new" data-field="${t.field}">
     ${icon(KIND[t.field].icon)}<span><strong>${t.label}</strong></span></button>`).join('');
 }
@@ -2470,7 +2498,7 @@ function runChatCommand(cmd) {
       break;
     }
     case 'open_tab':
-      if (['schedule', 'matrix', 'report'].includes(cmd.tab)) setView(cmd.tab);
+      if (['schedule', 'matrix', 'referees', 'attract', 'report'].includes(cmd.tab)) setView(cmd.tab);
       break;
     case 'open_team':
       if (state.model?.teams.includes(cmd.team)) openTeamView(cmd.team);
@@ -2484,6 +2512,22 @@ function runChatCommand(cmd) {
       pulse(card);
       break;
     }
+    case 'show_referees': {
+      if (!refsReady()) return;
+      if (cmd.result && typeof cmd.result === 'object') seedReferees(cmd.result);
+      if (Number.isInteger(cmd.round)) refs.round = cmd.round;
+      refs.animate = true;
+      if (state.view === 'referees') { renderTabs(); ensureReferees(); } else setView('referees');
+      const sec = Number.isInteger(cmd.round) ? $('#rf-round') : $('#panel-referees .rf-hero');
+      if (sec) { sec.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); pulse(sec); }
+      break;
+    }
+    case 'show_withdraw': {
+      if (!refsReady() || !Array.isArray(cmd.teams)) return;
+      openWithdraw({ teams: cmd.teams.filter((t) => state.model.teams.includes(t)), after: cmd.after,
+        res: cmd.result && typeof cmd.result === 'object' ? cmd.result : null });
+      break;
+    }
     case 'show_slots': {
       const teams = Array.isArray(cmd.teams) ? cmd.teams.map(String) : [];
       if (teams.length !== 2 || !Array.isArray(cmd.slots) || !state.data) return;
@@ -2494,6 +2538,904 @@ function runChatCommand(cmd) {
     }
     default: break;  // nieznane polecenia pomijamy
   }
+}
+
+// ============================================================ obsada sędziów (zakładka „Sędziowie”)
+/* Dodatek uzgodniony z zespołem technicznym PZPN: do gotowego terminarza dobieramy sędziego głównego
+ * każdego meczu (POST /api/referees). Twardo: sędzia nie prowadzi meczu drużyny ze swojego miasta;
+ * cel: najkrótsze dojazdy; miękko: równe obciążenie. Kadra (`referees`) i miasta drużyn (`team_cities`)
+ * to dodatkowe pola danych ligi: solver terminarza je pomija, eksport danych je zachowuje. */
+const REF_LIMIT = 5;
+const REF_OK = new Set(['OPTIMAL', 'FEASIBLE']);
+const REF_FIELDS = ['referees', 'team_cities'];
+/* Uproszczony kontur Polski (długość, szerokość geograficzna) – tło mapy dojazdów. */
+const PL_OUTLINE = [[15.02, 51.11], [14.61, 51.75], [14.69, 52.09], [14.44, 52.62], [14.07, 52.98], [14.35, 53.25],
+  [14.12, 53.76], [14.80, 54.05], [16.36, 54.51], [17.62, 54.85], [18.62, 54.68], [18.70, 54.44], [19.66, 54.43],
+  [20.89, 54.31], [22.73, 54.33], [23.24, 54.22], [23.48, 53.91], [23.53, 53.47], [23.80, 53.09], [23.80, 52.69],
+  [23.20, 52.49], [23.51, 52.02], [23.53, 51.58], [24.03, 50.71], [23.92, 50.42], [23.43, 50.31], [22.52, 49.48],
+  [22.78, 49.03], [22.56, 49.09], [21.61, 49.47], [20.89, 49.33], [20.42, 49.43], [19.83, 49.22], [19.32, 49.57],
+  [18.91, 49.44], [18.85, 49.50], [18.39, 49.99], [17.65, 50.05], [17.55, 50.36], [16.87, 50.47], [16.72, 50.22],
+  [16.18, 50.42], [16.24, 50.70], [15.49, 50.78]];
+const MAP_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+
+const refs = {
+  cache: new Map(),   // klucz (mecze + kadra + miasta) -> odpowiedź /api/referees
+  res: null, key: null,               // ostatnia odpowiedź (także błąd, którego nie zapamiętujemy w cache)
+  shown: null, shownTeams: '',        // ostatnio pokazana obsada (w trakcie przeliczania zostaje przygaszona)
+  loading: false, pending: false, t0: 0, timer: null, recalc: null,
+  round: 1, animate: true, hot: null, drawn: null,
+  cities: null, citiesLoading: null,  // GET /api/cities: {miasto: [lat, lon]}
+  rosterOpen: false, teamsOpen: false,
+};
+
+const fmtInt = (n) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+
+function refsReady() { return state.result?.status === 'FEASIBLE' && !!state.model; }
+
+/* Koperta zapytania: drużyny i mecze z wyniku, kadra i miasta drużyn z bieżących danych. */
+function refPayload() {
+  const d = clone(state.resultData || state.data || {});
+  for (const k of REF_FIELDS) {
+    if (state.data && state.data[k] !== undefined) d[k] = clone(state.data[k]); else delete d[k];
+  }
+  return { data: d, matches: (state.result?.matches || []).map((m) => ({ round: m.round, home: m.home, away: m.away })) };
+}
+
+function refKey(p) {
+  return JSON.stringify([teamsOf(p.data), p.matches.map(matchKey).sort(), p.data.referees ?? null, p.data.team_cities ?? null]);
+}
+
+function cacheRef(key, res) {
+  refs.cache.delete(key);
+  refs.cache.set(key, res);
+  while (refs.cache.size > 12) refs.cache.delete(refs.cache.keys().next().value);
+}
+
+function loadCities() {
+  if (refs.cities || refs.citiesLoading) return;
+  refs.citiesLoading = fetch('/api/cities').then((r) => (r.ok ? r.json() : null))
+    .then((j) => { if (j && j.cities) refs.cities = j.cities; })
+    .catch(() => {})
+    .finally(() => { refs.citiesLoading = null; });
+}
+
+/* Liczymy po otwarciu zakładki i po każdej zmianie terminarza, kadry albo miast (cache po treści). */
+function ensureReferees(force = false) {
+  if (state.view !== 'referees' || !refsReady()) return;
+  loadCities();
+  const p = refPayload();
+  const key = refKey(p);
+  const known = refs.cache.has(key) || (!force && refs.key === key && refs.res);
+  if (!known) {
+    if (refs.loading) refs.pending = true;
+    else requestReferees(p, key);
+  }
+  renderReferees();
+}
+
+async function requestReferees(p, key) {
+  refs.loading = true;
+  refs.pending = false;
+  refs.t0 = performance.now();
+  clearInterval(refs.timer);
+  refs.timer = setInterval(() => {
+    const s = (performance.now() - refs.t0) / 1000;
+    const t = $('#rf-busy-time');
+    if (t) t.textContent = fmtSeconds(s);
+    const bar = $('#rf-busy-bar');
+    if (bar) bar.style.width = `${Math.min(100, (100 * s) / REF_LIMIT)}%`;
+  }, 100);
+  const res = await postJson('/api/referees', { ...p, time_limit: REF_LIMIT });
+  clearInterval(refs.timer);
+  refs.loading = false;
+  if (res.status !== 'ERROR') cacheRef(key, res);
+  refs.res = res;
+  refs.key = key;
+  refs.animate = true;
+  if (state.view !== 'referees' || !refsReady()) return;
+  if (refs.pending || refKey(refPayload()) !== key) ensureReferees();
+  else renderReferees();
+}
+
+/* Obsada policzona przez asystenta: ta sama, o której mówi w rozmowie (gdy pasuje do terminarza i kadry). */
+function seedReferees(res) {
+  if (!res || !REF_OK.has(res.status) || !Array.isArray(res.matches) || !refsReady()) return;
+  const p = refPayload();
+  if (p.matches.map(matchKey).sort().join('\n') !== res.matches.map(matchKey).sort().join('\n')) return;
+  const roster = Array.isArray(p.data.referees) && p.data.referees.length ? p.data.referees : null;
+  if (!!roster === !!res.example_referees) return;
+  if (roster && roster.map((r) => String(r.id ?? r.name ?? '')).join('|') !== (res.referees || []).map((r) => r.id).join('|')) return;
+  cacheRef(refKey(p), res);
+}
+
+// ---------------------------------------------------------- kadra i miasta drużyn (edycja)
+function rosterRows(res) {
+  const d = state.data;
+  if (Array.isArray(d?.referees) && d.referees.length) {
+    return { custom: true, rows: d.referees.map((r, i) => ({ id: String(r?.id ?? r?.name ?? `S${String(i + 1).padStart(2, '0')}`), city: String(r?.city ?? '') })) };
+  }
+  if (res?.example_referees && Array.isArray(res.referees)) return { custom: false, rows: res.referees.map((r) => ({ id: r.id, city: r.city })) };
+  return { custom: false, rows: [] };
+}
+
+/* Pierwsza zmiana przykładowej kadry zapisuje ją do danych ligi (pole `referees`). */
+function materializeRoster() {
+  if (!Array.isArray(state.data.referees) || !state.data.referees.length) {
+    state.data.referees = rosterRows(refs.shown).rows.map((r) => ({ id: r.id, city: r.city }));
+  }
+  return state.data.referees;
+}
+
+/* Kadra i miasta nie zmieniają terminarza: aktualizujemy kopię danych wyniku (bez „przelicz teraz”). */
+function commitRefData(msg) {
+  if (state.resultData) {
+    for (const k of REF_FIELDS) {
+      if (state.data[k] === undefined) delete state.resultData[k]; else state.resultData[k] = clone(state.data[k]);
+    }
+  }
+  syncJson();
+  clearTimeout(refs.recalc);
+  const run = () => { if (listPop.open) refs.recalc = setTimeout(run, 400); else { refs.recalc = null; ensureReferees(); } };
+  refs.recalc = setTimeout(run, 400);
+  renderReferees();
+  if (msg) toast(msg);
+}
+
+function knownCities() {
+  return refs.cities || refs.shown?.coords || {};
+}
+
+function cityItems() {
+  const teamsIn = new Map();
+  for (const [t, c] of Object.entries(refs.shown?.team_cities || {})) {
+    if (!teamsIn.has(c)) teamsIn.set(c, []);
+    teamsIn.get(c).push(t);
+  }
+  return Object.keys(knownCities()).sort((a, b) => a.localeCompare(b, 'pl'))
+    .map((c) => ({ value: c, label: c, sub: teamsIn.has(c) ? `stadion: ${teamsIn.get(c).join(', ')}` : '' }));
+}
+
+function nextRefId(rows) {
+  const used = new Set(rows.map((r) => r.id));
+  let k = rows.reduce((mx, r) => Math.max(mx, Number((/^S(\d+)$/.exec(r.id) || [])[1]) || 0), 0) + 1;
+  while (used.has(`S${String(k).padStart(2, '0')}`)) k += 1;
+  return `S${String(k).padStart(2, '0')}`;
+}
+
+function addReferee() {
+  const roster = materializeRoster();
+  const busy = new Set([...roster.map((r) => r.city), ...Object.values(refs.shown?.team_cities || {})]);
+  const city = Object.keys(knownCities()).sort((a, b) => a.localeCompare(b, 'pl')).find((c) => !busy.has(c)) || 'Warszawa';
+  const id = nextRefId(roster);
+  roster.push({ id, city });
+  refs.rosterOpen = true;
+  commitRefData();
+  const btn = $(`#panel-referees [data-action="ref-city"][data-ri="${roster.length - 1}"]`);
+  if (btn) {
+    btn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    openCityPick(btn);
+  }
+  toast(`Dodano sędziego ${id} – wybierz jego miasto.`);
+}
+
+function deleteReferee(i) {
+  const roster = materializeRoster();
+  if (roster.length <= 1 || !roster[i]) return;
+  const [r] = roster.splice(i, 1);
+  commitRefData(`Usunięto sędziego ${r.id} z kadry.`);
+}
+
+function resetRoster() {
+  delete state.data.referees;
+  commitRefData('Przywrócono przykładową kadrę sędziów.');
+}
+
+/* Lista miast przy przycisku: kadra (data-ri) albo drużyna (data-team). */
+function openCityPick(btn) {
+  const team = btn.dataset.team;
+  const ri = btn.dataset.ri != null ? Number(btn.dataset.ri) : null;
+  const current = team != null ? (state.data.team_cities?.[team] ?? refs.shown?.team_cities?.[team] ?? null)
+    : (rosterRows(refs.shown).rows[ri]?.city ?? null);
+  const sel = team != null ? `[data-action="ref-team-city"][data-team="${CSS.escape(team)}"]` : `[data-action="ref-city"][data-ri="${ri}"]`;
+  openListPop(btn, {
+    items: cityItems(), current, search: true, placeholder: 'Szukaj miasta…', focusSel: `#panel-referees ${sel}`,
+    onPick: (city) => {
+      if (city === current) return;
+      if (team != null) {
+        state.data.team_cities = { ...(state.data.team_cities || {}), [team]: city };
+        commitRefData(`${team}: miasto ${city}.`);
+      } else {
+        const roster = materializeRoster();
+        if (!roster[ri]) return;
+        roster[ri] = { ...roster[ri], city };
+        commitRefData(`Sędzia ${roster[ri].id ?? ''}: miasto ${city}.`);
+      }
+    },
+  });
+}
+
+// ---------------------------------------------------------- widok
+function refRoundMatches(res, r) {
+  const order = new Map((state.model?.teams || []).map((t, i) => [t, i]));
+  return (res.matches || []).filter((m) => m.round === r).sort((a, b) => (order.get(a.home) ?? 0) - (order.get(b.home) ?? 0));
+}
+
+function cityBtnHtml(attrs, city, label) {
+  return `<button type="button" class="rf-city${city ? '' : ' empty'}" ${attrs} aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(label)}">
+    ${icon('i-pin')}<span>${esc(city || 'wybierz miasto')}</span>${icon('i-chev-down', 'ico chev')}</button>`;
+}
+
+function refHeroHtml(res) {
+  const opt = res.status === 'OPTIMAL';
+  const tile = (value, label, cls = '') => `<div class="ts rf-tile ${cls}"><div class="ts-value">${value}</div><div class="ts-label">${label}</div></div>`;
+  const load = res.load_min === res.load_max ? `${res.load_min}` : `${res.load_min}–${res.load_max}`;
+  const nRefs = (res.referees || []).length;
+  const ignored = res.ignored_referees || [];
+  return `<section class="rf-hero">
+    <div class="rf-kicker"><span class="kind-ico rf-ico">${icon('i-whistle')}</span>Obsada sędziów
+      <span class="badge ${opt ? 'badge-ok' : 'badge-muted'}" title="${opt ? 'Solver udowodnił, że krótszego łącznego dojazdu przy tych zasadach nie ma.' : 'Najlepsza obsada znaleziona w limicie czasu.'}">${opt ? 'najlepsza możliwa' : 'najlepsza w limicie czasu'}</span>
+      <span class="rf-time">${fmtSeconds(res.seconds)}</span></div>
+    <p class="rf-summary">${esc(res.summary)}</p>
+    <div class="rf-tiles">
+      ${tile(`${fmtInt(res.total_km)}<small>km</small>`, 'łączny dojazd sędziów')}
+      ${tile(res.saving_pct != null ? `−${res.saving_pct}<small>%</small>` : '—', `vs obsada po kolei${res.baseline_km ? ` (${fmtInt(res.baseline_km)} km)` : ''} ${tip('Obsada po kolei: sędziowie przydzielani kolejno z listy, bez patrzenia na odległość (przy tych samych zasadach). To punkt odniesienia dla oszczędności.', 'tip-right')}`, 'ok')}
+      ${tile(`${fmtInt(res.avg_km)}<small>km</small>`, 'średnio na mecz')}
+      ${tile(load, `${plural(res.load_max, 'mecz', 'mecze', 'meczów')} na sędziego`)}
+    </div>
+    <p class="rf-note">${icon('i-info')}<span>Odległości w linii prostej między miastami (bez sieci dróg).${res.example_referees
+    ? ` Kadra jest przykładowa (${nRefs} ${plural(nRefs, 'sędzia', 'sędziów', 'sędziów')} z różnych miast) – <button class="link-btn" data-action="ref-roster">podmień ją na swoją</button>.` : ''}</span></p>
+    ${ignored.length ? `<p class="rf-note warn">${icon('i-alert')}<span>Pominięto sędziów z nieznanym miastem: ${esc(ignored.join(', '))} – ustaw miasto w kadrze.</span></p>` : ''}
+    <ul class="rf-rules">${(res.rules || []).map((r) => `<li>${icon('i-check')}${esc(r)}</li>`).join('')}</ul>
+  </section>`;
+}
+
+function refProblemHtml(res) {
+  const st = res.status;
+  const [cls, ic, title] = {
+    MISSING_CITIES: ['warn', 'i-pin', 'Brakuje miast drużyn'],
+    TOO_FEW_REFEREES: ['bad', 'i-alert', 'Za mało sędziów w kadrze'],
+    INFEASIBLE: ['bad', 'i-x', 'Nie da się obsadzić wszystkich meczów'],
+    NO_SCHEDULE: ['warn', 'i-calendar', 'Brak terminarza'],
+  }[st] || ['bad', 'i-alert', 'Nie udało się policzyć obsady'];
+  let text = st === 'ERROR' || !res.summary ? (res.error || 'Spróbuj ponownie.') : res.summary;
+  let extra = '';
+  if (st === 'MISSING_CITIES') {
+    const missing = res.missing || [];
+    text = `Sędzia nie może prowadzić meczu drużyny ze swojego miasta, więc potrzebne jest miasto każdej drużyny. Nie rozpoznano: ${missing.join(', ')}. Wybierz miasta – obsada przeliczy się sama.`;
+    extra = `<div class="rf-team-grid rf-missing">${missing.map((t) => `<div class="rf-team-row"><span class="rf-team">${esc(t)}</span>${cityBtnHtml(`data-action="ref-team-city" data-team="${esc(t)}"`, state.data?.team_cities?.[t] || '', `Miasto drużyny ${t}`)}</div>`).join('')}</div>`;
+  } else if (st === 'TOO_FEW_REFEREES' || st === 'INFEASIBLE') {
+    extra = `<div class="rf-actions"><button class="btn btn-small btn-primary" data-action="ref-add">${icon('i-plus')}Dodaj sędziego</button>
+      ${Array.isArray(state.data?.referees) ? `<button class="btn btn-small btn-ghost" data-action="ref-reset">${icon('i-undo')}Przywróć przykładową kadrę</button>` : ''}</div>`;
+  } else if (st === 'ERROR') {
+    extra = `<div class="rf-actions"><button class="btn btn-small btn-secondary" data-action="ref-retry">${icon('i-refresh')}Spróbuj ponownie</button></div>`;
+  }
+  return `<div class="hero ${cls} rf-problem"><div class="hero-ico">${icon(ic)}</div><div class="grow"><h3>${title}</h3><p>${esc(text)}</p>${extra}</div></div>`;
+}
+
+function refRoundHtml(res) {
+  const m = state.model;
+  const R = m.R;
+  const r = refs.round = Math.min(Math.max(1, refs.round || 1), R);
+  const ms = refRoundMatches(res, r);
+  const total = ms.reduce((s, x) => s + x.km, 0);
+  const maxKm = Math.max(1, ...ms.map((x) => x.km));
+  const rows = ms.map((x, i) => `<tr data-mi="${i}" class="m${i}">
+      <td><div class="rf-match"><strong>${esc(x.home)}</strong><span class="sep">–</span><span>${esc(x.away)}</span></div><div class="rf-sub">${icon('i-pin')}${esc(x.venue)}</div></td>
+      <td><span class="id-badge rf-id">${esc(x.referee)}</span><div class="rf-sub">${icon('i-whistle')}${esc(x.referee_city)}</div></td>
+      <td class="num"><div class="rf-km"><span class="rf-bar" aria-hidden="true"><i style="width:${Math.round((100 * x.km) / maxKm)}%"></i></span><span><strong>${fmtInt(x.km)}</strong> km</span></div></td></tr>`).join('');
+  const leg = m.legs === 2 ? ` · ${r <= m.perLeg ? 'jesień' : 'wiosna'}` : '';
+  return `<section class="rf-round" id="rf-round">
+    <div class="rf-round-head">
+      <div class="rf-stepper">
+        <button class="icon-btn" data-action="ref-prev" title="Poprzednia kolejka (strzałka w lewo)" aria-label="Poprzednia kolejka"${r <= 1 ? ' disabled' : ''}>${icon('i-chev-left')}</button>
+        <button type="button" class="rf-round-btn" data-action="ref-round" aria-haspopup="listbox" aria-expanded="false" title="Wybierz kolejkę">Kolejka ${r}<small>z ${R}${leg}</small>${icon('i-chev-down', 'ico chev')}</button>
+        <button class="icon-btn" data-action="ref-next" title="Następna kolejka (strzałka w prawo)" aria-label="Następna kolejka"${r >= R ? ' disabled' : ''}>${icon('i-chev-right')}</button>
+      </div>
+      <div class="rf-round-meta">${ms.length ? `dojazdy w kolejce: <strong>${fmtInt(total)} km</strong> · średnio ${fmtInt(total / ms.length)} km` : 'brak meczów'}</div>
+    </div>
+    <div class="rf-round-body">
+      <figure class="rf-mapbox">
+        <div class="rf-map" id="rf-map" role="img" aria-label="Mapa dojazdów sędziów w kolejce ${r}"></div>
+        <figcaption class="rf-legend"><span><i class="lg-venue"></i>stadion gospodarza</span><span><i class="lg-origin"></i>miasto sędziego</span><span><i class="lg-line"></i>dojazd sędziego</span></figcaption>
+      </figure>
+      <div class="rf-table-wrap"><table class="rf-table">
+        <thead><tr><th>Mecz · stadion</th><th>Sędzia · skąd</th><th class="num">Dojazd</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+    </div>
+  </section>`;
+}
+
+function refRosterHtml(res) {
+  const { custom, rows } = rosterRows(res);
+  if (!rows.length) return '';
+  const stats = new Map((res.referees || []).map((x) => [x.id, x]));
+  const maxM = Math.max(1, ...(res.referees || []).map((x) => x.matches));
+  const open = refs.rosterOpen || ['TOO_FEW_REFEREES', 'INFEASIBLE'].includes(res.status);
+  const body = rows.map((r, i) => {
+    const s = stats.get(r.id);
+    const fresh = s && norm(s.city) === norm(r.city);
+    const dash = '<span class="muted">—</span>';
+    return `<tr><td><span class="id-badge rf-id">${esc(r.id)}</span></td>
+      <td>${cityBtnHtml(`data-action="ref-city" data-ri="${i}"`, r.city, `Miasto sędziego ${r.id}`)}</td>
+      <td class="num">${fresh ? `<span class="rf-km"><span class="rf-bar" aria-hidden="true"><i style="width:${Math.round((100 * s.matches) / maxM)}%"></i></span><strong>${s.matches}</strong></span>` : dash}</td>
+      <td class="num">${fresh ? `${fmtInt(s.km)} km` : dash}</td>
+      <td class="num">${fresh && s.matches ? `${fmtInt(s.avg_km)} km` : dash}</td>
+      <td class="rf-del"><button class="icon-btn" data-action="ref-del" data-ri="${i}" title="Usuń sędziego ${esc(r.id)}" aria-label="Usuń sędziego ${esc(r.id)}"${rows.length <= 1 ? ' disabled' : ''}>${icon('i-trash')}</button></td></tr>`;
+  }).join('');
+  return `<details class="rf-fold" id="rf-roster"${open ? ' open' : ''}>
+    <summary><span class="kind-ico">${icon('i-group')}</span>Kadra sędziów<span class="count">${rows.length}</span>${custom ? '' : '<span class="badge badge-muted">przykładowa</span>'}${icon('i-chev-down', 'ico chev')}</summary>
+    <div class="rf-fold-body">
+      <p class="rf-hint">Kliknij miasto, aby je zmienić. Każda zmiana od razu przelicza obsadę i trafia do danych ligi (pole <code>referees</code> w pobieranym pliku).</p>
+      <div class="rf-table-wrap"><table class="rf-table rf-roster">
+        <thead><tr><th>Sędzia</th><th>Miasto</th><th class="num">Mecze</th><th class="num">Dojazd łącznie</th><th class="num">Średnio</th><th></th></tr></thead>
+        <tbody>${body}</tbody>
+      </table></div>
+      <div class="rf-actions">
+        <button class="btn btn-small btn-secondary" data-action="ref-add">${icon('i-plus')}Dodaj sędziego</button>
+        ${custom ? `<button class="btn btn-small btn-ghost" data-action="ref-reset">${icon('i-undo')}Przywróć przykładową kadrę</button>` : ''}
+      </div>
+    </div>
+  </details>`;
+}
+
+function refTeamsHtml(res) {
+  if (!res.team_cities) return '';
+  const teams = state.model.teams;
+  const manual = state.data?.team_cities || {};
+  const rows = teams.map((t) => `<div class="rf-team-row"><span class="rf-team">${esc(t)}</span>${cityBtnHtml(`data-action="ref-team-city" data-team="${esc(t)}"`, manual[t] || res.team_cities[t] || '', `Miasto drużyny ${t}`)}</div>`).join('');
+  return `<details class="rf-fold" id="rf-teams"${refs.teamsOpen ? ' open' : ''}>
+    <summary><span class="kind-ico">${icon('i-home')}</span>Miasta drużyn<span class="count">${teams.length}</span>${icon('i-chev-down', 'ico chev')}</summary>
+    <div class="rf-fold-body">
+      <p class="rf-hint">Miasto stadionu każdej drużyny – rozpoznane z nazwy klubu. Popraw, jeśli drużyna gra gdzie indziej (pole <code>team_cities</code>).</p>
+      <div class="rf-team-grid">${rows}</div>
+    </div>
+  </details>`;
+}
+
+function refLoadingHtml() {
+  return `<div class="rf-loading"><div class="busy-box" role="status" aria-live="polite">
+    <div class="spinner" aria-hidden="true"></div>
+    <div class="busy-title">Obsadzam sędziów…</div>
+    <div class="busy-sub">Najkrótsze dojazdy, bez meczów drużyn z miasta sędziego, z równym obciążeniem · <span id="rf-busy-time">${fmtSeconds(0)}</span></div>
+    <div class="progress"><div class="progress-bar" id="rf-busy-bar"></div></div>
+  </div></div>`;
+}
+
+function renderReferees() {
+  const host = $('#panel-referees');
+  if (!host) return;
+  if (!refsReady()) { host.innerHTML = ''; refs.shown = null; return; }
+  const key = refKey(refPayload());
+  const teamsKey = JSON.stringify(state.model.teams);
+  let res = refs.cache.get(key) || (refs.key === key ? refs.res : null);
+  const waiting = !res;
+  if (res) { refs.shown = res; refs.shownTeams = teamsKey; } else if (refs.shown && refs.shownTeams === teamsKey) res = refs.shown;
+  if (!res) { host.innerHTML = refLoadingHtml(); return; }
+  const ok = REF_OK.has(res.status);
+  const busy = waiting && (refs.loading || refs.recalc);
+  host.innerHTML = `<div class="rf${busy ? ' is-busy' : ''}">
+    ${busy ? `<div class="rf-busy-pill" role="status"><span class="spinner sm" aria-hidden="true"></span>Przeliczam obsadę… <span id="rf-busy-time" class="muted"></span></div>` : ''}
+    ${ok ? refHeroHtml(res) + refRoundHtml(res) : refProblemHtml(res)}
+    ${refRosterHtml(res)}${ok ? refTeamsHtml(res) : ''}
+  </div>`;
+  refs.drawn = ok ? res : null;
+  refs.hot = null;
+  if (ok) drawRefMap(true);
+}
+
+/* Zmiana kolejki: przerysowujemy tylko sekcję kolejki (podsumowanie i kadra zostają). */
+function setRefRound(r, keepFocus) {
+  const R = state.model?.R || 1;
+  const nr = Math.min(Math.max(1, r), R);
+  if (nr === refs.round && $('#rf-round')) return;
+  refs.round = nr;
+  refs.animate = true;
+  const sec = $('#rf-round');
+  if (!sec || !refs.drawn) { renderReferees(); return; }
+  sec.outerHTML = refRoundHtml(refs.drawn);
+  refs.hot = null;
+  drawRefMap(true);
+  if (keepFocus) {
+    const b = $(`#rf-round [data-action="${keepFocus}"]`);
+    (b && !b.disabled ? b : $('#rf-round .rf-round-btn'))?.focus({ preventScroll: true });
+  }
+}
+
+function openRoundPick(btn) {
+  const res = refs.drawn;
+  if (!res) return;
+  const items = Array.from({ length: state.model.R }, (_, i) => {
+    const km = (res.matches || []).filter((m) => m.round === i + 1).reduce((s, m) => s + m.km, 0);
+    return { value: i + 1, label: `Kolejka ${i + 1}`, sub: `${fmtInt(km)} km` };
+  });
+  openListPop(btn, { items, current: refs.round, focusSel: '#rf-round .rf-round-btn', onPick: (r) => setRefRound(r) });
+}
+
+// ---------------------------------------------------------- mapa dojazdów (SVG)
+const measureCtx = document.createElement('canvas').getContext('2d');
+function textWidth(s, font) {
+  if (!measureCtx) return s.length * 7;
+  measureCtx.font = font;
+  return measureCtx.measureText(s).width;
+}
+
+function drawRefMap(animate = false) {
+  const host = $('#rf-map');
+  const res = refs.drawn;
+  if (!host || !res?.coords) return;
+  const W = Math.round(host.clientWidth);
+  if (!W) return;
+  host.dataset.w = String(W);
+  host.innerHTML = refMapSvg(res, refs.round, W, animate && refs.animate);
+  refs.animate = false;
+  refMapRO?.observe(host);
+}
+
+const refMapRO = 'ResizeObserver' in window ? new ResizeObserver((entries) => {
+  for (const e of entries) {
+    const host = e.target;
+    if (host.isConnected && Math.round(host.clientWidth) !== Number(host.dataset.w)) requestAnimationFrame(() => drawRefMap(false));
+  }
+}) : null;
+
+function refMapSvg(res, r, W, animate) {
+  const K = Math.cos((52 * Math.PI) / 180);
+  const LON0 = 13.95; const LON1 = 24.25; const LAT0 = 48.85; const LAT1 = 54.98;
+  const pad = 8;
+  const s = (W - 2 * pad) / ((LON1 - LON0) * K);
+  const H = Math.round((LAT1 - LAT0) * s + 2 * pad);
+  const P = (lat, lon) => [pad + (lon - LON0) * K * s, pad + (LAT1 - lat) * s];
+  const at = (c) => (res.coords[c] ? P(res.coords[c][0], res.coords[c][1]) : null);
+  const f = (v) => v.toFixed(1);
+  const ms = refRoundMatches(res, r);
+  const venues = new Map();
+  const origins = new Map();
+  ms.forEach((m, i) => {
+    if (!venues.has(m.venue)) venues.set(m.venue, []);
+    venues.get(m.venue).push(i);
+    if (!origins.has(m.referee_city)) origins.set(m.referee_city, []);
+    origins.get(m.referee_city).push(i);
+  });
+  const cls = (ids) => ids.map((i) => `m${i}`).join(' ');
+  const outline = `M${PL_OUTLINE.map(([lon, lat]) => P(lat, lon).map(f).join(' ')).join('L')}Z`;
+  let back = '';
+  for (const c of new Set(Object.values(res.team_cities || {}))) {
+    const p = at(c);
+    if (p && !venues.has(c)) back += `<circle class="c-team" cx="${f(p[0])}" cy="${f(p[1])}" r="3"><title>${esc(c)} – stadion</title></circle>`;
+  }
+  for (const c of new Set((res.referees || []).map((x) => x.city))) {
+    const p = at(c);
+    if (p && !origins.has(c)) back += `<circle class="c-ref" cx="${f(p[0])}" cy="${f(p[1])}" r="3.2"><title>${esc(c)} – sędzia z kadry</title></circle>`;
+  }
+  const boxes = [];  // zajęte prostokąty: znaczniki, pigułki km, nazwy miast
+  const hits = (b) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+  const inside = (b) => b[0] >= 1 && b[1] >= 1 && b[2] <= W - 1 && b[3] <= H - 1;
+  const marks = [];
+  for (const [c, ids] of venues) {
+    const p = at(c);
+    if (!p) continue;
+    const ring = origins.has(c);
+    boxes.push([p[0] - 8, p[1] - 8, p[0] + 8, p[1] + 8]);
+    marks.push(`<circle class="rf-venue ${cls(ids)}" cx="${f(p[0])}" cy="${f(p[1])}" r="5.5"><title>${esc(c)} – stadion gospodarza</title></circle>`);
+    if (ring) marks.push(`<circle class="rf-origin ring ${cls(origins.get(c))}" cx="${f(p[0])}" cy="${f(p[1])}" r="9"><title>${esc(c)} – stąd jedzie sędzia</title></circle>`);
+  }
+  for (const [c, ids] of origins) {
+    const p = at(c);
+    if (!p || venues.has(c)) continue;
+    boxes.push([p[0] - 7, p[1] - 7, p[0] + 7, p[1] + 7]);
+    marks.push(`<circle class="rf-origin ${cls(ids)}" cx="${f(p[0])}" cy="${f(p[1])}" r="5"><title>${esc(c)} – miasto sędziego</title></circle>`);
+  }
+  let lines = '';
+  let pills = '';
+  const pillFont = `700 11.5px ${MAP_FONT}`;
+  ms.forEach((m, i) => {
+    const a = at(m.referee_city);
+    const b = at(m.venue);
+    if (!a || !b) return;
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const bend = Math.min(0.2 * len, 40);
+    const c = [(a[0] + b[0]) / 2 - (dy / len) * bend, (a[1] + b[1]) / 2 + (dx / len) * bend];
+    const q = (t) => [(1 - t) * (1 - t) * a[0] + 2 * (1 - t) * t * c[0] + t * t * b[0], (1 - t) * (1 - t) * a[1] + 2 * (1 - t) * t * c[1] + t * t * b[1]];
+    let arc = 0;
+    let prev = a;
+    for (let k = 1; k <= 12; k += 1) { const p = q(k / 12); arc += Math.hypot(p[0] - prev[0], p[1] - prev[1]); prev = p; }
+    // grot strzałki tuż przed kropką stadionu, w kierunku stycznej na końcu łuku
+    const tx = b[0] - c[0];
+    const ty = b[1] - c[1];
+    const tl = Math.hypot(tx, ty) || 1;
+    const ux = tx / tl;
+    const uy = ty / tl;
+    const tip = [b[0] - ux * 6.5, b[1] - uy * 6.5];
+    const base = [tip[0] - ux * 7, tip[1] - uy * 7];
+    const arrow = `M${f(tip[0])} ${f(tip[1])}L${f(base[0] - uy * 4)} ${f(base[1] + ux * 4)}L${f(base[0] + uy * 4)} ${f(base[1] - ux * 4)}Z`;
+    const d = `M${f(a[0])} ${f(a[1])}Q${f(c[0])} ${f(c[1])} ${f(b[0])} ${f(b[1])}`;
+    const st = `style="--len:${f(arc + 2)};--i:${i}"`;
+    lines += `<path class="rf-line ${animate ? 'draw ' : ''}m${i}" d="${d}" ${st}/>
+      <g class="${animate ? 'pop' : ''}" ${st}><path class="rf-arrow m${i}" d="${arrow}"/></g>
+      <path class="rf-hit" data-mi="${i}" d="${d}"><title>${esc(`${m.referee} (${m.referee_city}) → ${m.home} – ${m.away}, ${m.venue}: ${m.km} km`)}</title></path>`;
+    const label = `${fmtInt(m.km)} km`;
+    const w = textWidth(label, pillFont) + 12;
+    const h = 18;
+    let best = null;
+    for (const t of [0.5, 0.4, 0.6, 0.3, 0.7, 0.22, 0.78]) {
+      const p = q(t);
+      const box = [p[0] - w / 2, p[1] - h / 2, p[0] + w / 2, p[1] + h / 2];
+      if (inside(box) && !hits(box)) { best = box; break; }
+      if (!best) best = box;
+    }
+    boxes.push(best);
+    pills += `<g class="${animate ? 'pop' : ''}" ${st}><g class="rf-pill m${i}" data-mi="${i}"><rect x="${f(best[0])}" y="${f(best[1])}" width="${f(w)}" height="${h}" rx="9"/>
+      <text x="${f((best[0] + best[2]) / 2)}" y="${f((best[1] + best[3]) / 2)}">${label}</text></g></g>`;
+  });
+  // Nazwy miast: najpierw stadiony (zawsze), potem miasta sędziów (gdy jest miejsce).
+  let names = '';
+  const place = (c, p, r0, strong) => {
+    const font = `${strong ? 700 : 600} ${strong ? 12 : 11.5}px ${MAP_FONT}`;
+    const w = textWidth(c, font);
+    const h = 13;
+    const g = r0 + 4;
+    const cand = [
+      [p[0] + g, p[1] + 4, 'start'], [p[0] - g, p[1] + 4, 'end'], [p[0], p[1] - g - 2, 'middle'], [p[0], p[1] + g + 10, 'middle'],
+      [p[0] + g - 2, p[1] - g + 2, 'start'], [p[0] - g + 2, p[1] - g + 2, 'end'], [p[0] + g - 2, p[1] + g + 8, 'start'], [p[0] - g + 2, p[1] + g + 8, 'end'],
+    ];
+    let best = null;
+    for (const [x, y, anchor] of cand) {
+      const x0 = anchor === 'start' ? x : anchor === 'end' ? x - w : x - w / 2;
+      const box = [x0 - 2, y - h + 2, x0 + w + 2, y + 3];
+      if (inside(box) && !hits(box)) { best = [x, y, anchor, box]; break; }
+    }
+    if (!best && strong) {
+      const [x, y, anchor] = cand[0][0] + w < W ? cand[0] : cand[1];
+      best = [x, y, anchor, null];
+    }
+    if (!best) return;
+    if (best[3]) boxes.push(best[3]);
+    names += `<text class="rf-name${strong ? ' v' : ''}" x="${f(best[0])}" y="${f(best[1])}" text-anchor="${best[2]}">${esc(c)}</text>`;
+  };
+  for (const c of venues.keys()) { const p = at(c); if (p) place(c, p, origins.has(c) ? 9 : 5.5, true); }
+  for (const c of origins.keys()) { const p = at(c); if (p && !venues.has(c)) place(c, p, 5, false); }
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
+    <path class="pl" d="${outline}"/>${back}<g class="rf-lines">${lines}</g>${marks.join('')}${names}${pills}</svg>`;
+}
+
+function setRefHot(i) {
+  if (refs.hot === i) return;
+  refs.hot = i;
+  const host = $('#panel-referees');
+  $('#rf-map svg')?.classList.toggle('has-hot', i !== null);
+  for (const el of $$('.hot', host)) el.classList.remove('hot');
+  if (i !== null) for (const el of $$(`.m${i}`, host)) el.classList.add('hot');
+}
+
+// ---------------------------------------------------------- lista do wyboru (miasto, kolejka)
+const listPop = { open: false, items: [], view: [], query: '', active: 0, current: null, onPick: null, search: false, anchor: null, focusSel: '' };
+
+function openListPop(anchor, opts) {
+  if (listPop.open) closeListPop();
+  Object.assign(listPop, {
+    open: true, items: opts.items || [], query: '', active: 0, current: opts.current ?? null, onPick: opts.onPick,
+    search: !!opts.search, anchor, focusSel: opts.focusSel || '',
+  });
+  $('#lp-search-wrap').hidden = !listPop.search;
+  $('#lp-input').value = '';
+  $('#lp-input').placeholder = opts.placeholder || 'Szukaj…';
+  renderListPop();
+  listPop.active = Math.max(0, listPop.view.findIndex((o) => o.value === listPop.current));
+  renderListPop();
+  $('#list-pop').hidden = false;
+  placeListPop();
+  anchor.setAttribute('aria-expanded', 'true');
+  (listPop.search ? $('#lp-input') : $('#lp-list')).focus({ preventScroll: true });
+  $(`#lp-${listPop.active}`)?.scrollIntoView({ block: 'nearest' });
+}
+
+function renderListPop() {
+  const q = norm(listPop.query.trim());
+  listPop.view = listPop.items.filter((o) => !q || norm(`${o.label} ${o.sub || ''}`).includes(q));
+  if (listPop.active >= listPop.view.length) listPop.active = Math.max(0, listPop.view.length - 1);
+  $('#lp-list').innerHTML = listPop.view.map((o, i) => {
+    const cur = o.value === listPop.current;
+    return `<div class="lp-item${i === listPop.active ? ' active' : ''}${cur ? ' current' : ''}" role="option" id="lp-${i}" data-lp="${i}" aria-selected="${cur}">
+      <span class="lp-label">${esc(o.label)}</span>${o.sub ? `<span class="lp-sub">${esc(o.sub)}</span>` : ''}${cur ? icon('i-check', 'ico lp-check') : ''}</div>`;
+  }).join('') || '<div class="lp-empty">Brak pozycji pasujących do wyszukiwania.</div>';
+  const owner = listPop.search ? $('#lp-input') : $('#lp-list');
+  owner.setAttribute('aria-activedescendant', listPop.view.length ? `lp-${listPop.active}` : '');
+}
+
+function placeListPop() {
+  const pop = $('#list-pop');
+  const r = listPop.anchor.getBoundingClientRect();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const w = Math.min(Math.max(r.width, 250), vw - 16);
+  const below = vh - r.bottom - 12;
+  const above = r.top - 12;
+  const down = below >= 240 || below >= above;
+  pop.style.width = `${w}px`;
+  pop.style.left = `${Math.max(8, Math.min(r.left, vw - w - 8))}px`;
+  pop.style.maxHeight = `${Math.min(340, down ? below : above)}px`;
+  pop.style.top = down ? `${r.bottom + 6}px` : '';
+  pop.style.bottom = down ? '' : `${vh - r.top + 6}px`;
+}
+
+function closeListPop(focus = false) {
+  if (!listPop.open) return;
+  listPop.open = false;
+  $('#list-pop').hidden = true;
+  if (listPop.anchor?.isConnected) {
+    listPop.anchor.setAttribute('aria-expanded', 'false');
+    if (focus) listPop.anchor.focus({ preventScroll: true });
+  }
+}
+
+function pickListPop(i) {
+  const o = listPop.view[i];
+  if (!o) return;
+  const { onPick, focusSel } = listPop;
+  closeListPop();
+  onPick?.(o.value);
+  if (focusSel) $(focusSel)?.focus({ preventScroll: true });
+}
+
+function bindRefereeEvents() {
+  const panel = $('#panel-referees');
+  panel.addEventListener('mouseover', (e) => {
+    const el = e.target instanceof Element ? e.target.closest('[data-mi]') : null;
+    setRefHot(el ? Number(el.dataset.mi) : null);
+  });
+  panel.addEventListener('mouseleave', () => setRefHot(null));
+  panel.addEventListener('toggle', (e) => {
+    if (e.target.id === 'rf-roster') refs.rosterOpen = e.target.open;
+    if (e.target.id === 'rf-teams') refs.teamsOpen = e.target.open;
+  }, true);
+  // Strzałki w lewo / w prawo zmieniają kolejkę (gdy nie piszemy w polu i nic innego nie jest otwarte).
+  document.addEventListener('keydown', (e) => {
+    if (state.view !== 'referees' || listPop.open || e.altKey || e.ctrlKey || e.metaKey || !refs.drawn) return;
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const t = e.target;
+    if (document.querySelector('dialog[open]') || (t instanceof Element && (t.closest('input, textarea, #chat-panel, .picker')))) return;
+    if (!(t === document.body || panel.contains(t))) return;
+    e.preventDefault();
+    const act = t instanceof HTMLElement ? t.dataset.action : '';
+    setRefRound(refs.round + (e.key === 'ArrowLeft' ? -1 : 1), ['ref-prev', 'ref-next', 'ref-round'].includes(act) ? act : '');
+  });
+
+  const pop = $('#list-pop');
+  pop.addEventListener('mousemove', (e) => {
+    const it = e.target.closest('[data-lp]');
+    if (it && Number(it.dataset.lp) !== listPop.active) {
+      listPop.active = Number(it.dataset.lp);
+      for (const el of $$('.lp-item', pop)) el.classList.toggle('active', el === it);
+    }
+  });
+  pop.addEventListener('click', (e) => {
+    const it = e.target.closest('[data-lp]');
+    if (it) pickListPop(Number(it.dataset.lp));
+  });
+  $('#lp-input').addEventListener('input', (e) => {
+    listPop.query = e.target.value;
+    listPop.active = 0;
+    renderListPop();
+  });
+  pop.addEventListener('keydown', (e) => {
+    const n = listPop.view.length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (n) listPop.active = (listPop.active + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+      renderListPop();
+      $(`#lp-${listPop.active}`)?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      listPop.active = e.key === 'Home' ? 0 : Math.max(0, n - 1);
+      renderListPop();
+      $(`#lp-${listPop.active}`)?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      pickListPop(listPop.active);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeListPop(true);
+    } else if (e.key === 'Tab') closeListPop(true);
+  });
+  document.addEventListener('mousedown', (e) => {
+    if (listPop.open && !pop.contains(e.target) && !listPop.anchor?.contains(e.target)) closeListPop();
+  });
+  // Przewijanie strony: lista jedzie za przyciskiem (zamyka się, gdy przycisk zniknął z widoku).
+  const follow = (e) => {
+    if (!listPop.open || (e && pop.contains(e.target))) return;
+    const r = listPop.anchor?.isConnected ? listPop.anchor.getBoundingClientRect() : null;
+    if (!r || r.bottom < 0 || r.top > window.innerHeight) closeListPop(); else placeListPop();
+  };
+  document.addEventListener('scroll', follow, true);
+  window.addEventListener('resize', () => follow());
+}
+
+function toggleListPopFor(btn, open) {
+  if (listPop.open && listPop.anchor === btn) closeListPop(true);
+  else open(btn);
+}
+
+// ============================================================ atrakcyjność (zakładka „Atrakcyjność”)
+/* Hity sezonu (star power + derby) i ich rozłożenie po kolejkach: POST /api/attractiveness.
+ * „Rozłóż hity” dopisuje do danych jedną pozycję `spread_hits` (solver rozpisuje ją na mecze rozdzielone). */
+const att = { cache: new Map(), loading: false, error: null, before: null };
+
+function attPayload() {
+  const d = clone(state.resultData || state.data || {});
+  for (const k of ['team_cities', 'star_power']) {
+    if (state.data && state.data[k] !== undefined) d[k] = clone(state.data[k]); else delete d[k];
+  }
+  return { data: d, matches: (state.result?.matches || []).map((m) => ({ round: m.round, home: m.home, away: m.away })) };
+}
+
+function attKey(p) {
+  return JSON.stringify([teamsOf(p.data), p.matches.map(matchKey).sort(), p.data.team_cities ?? null, p.data.star_power ?? null]);
+}
+
+async function ensureAttractiveness(force = false) {
+  if (state.view !== 'attract' || !refsReady()) return;
+  const p = attPayload();
+  const key = attKey(p);
+  if ((!att.cache.has(key) && (!att.error || att.error.key !== key || force)) && !att.loading) {
+    att.loading = true;
+    att.error = null;
+    renderAttractiveness();
+    const res = await postJson('/api/attractiveness', p);
+    att.loading = false;
+    if (res.status === 'ERROR') att.error = { key, res }; else att.cache.set(key, res);
+    if (state.view === 'attract' && refsReady() && attKey(attPayload()) !== key) { ensureAttractiveness(); return; }
+  }
+  renderAttractiveness();
+}
+
+function spreadHits() {
+  const key = attKey(attPayload());
+  const res = att.cache.get(key);
+  if (!res?.top?.length || !state.data) return;
+  att.before = { key, breaks: state.model?.totalBreaks ?? null, clash: res.clash_rounds.length, noHit: res.no_hit_rounds.length };
+  state.data.spread_hits = { id: 'HITY', matches: res.top.map((x) => x.teams) };
+  afterStructuralChange({ flashId: 'HITY' });
+  solve();
+}
+
+function unspreadHits() {
+  if (!state.data?.spread_hits) return;
+  delete state.data.spread_hits;
+  att.before = null;
+  afterStructuralChange();
+  toast('Usunięto warunek HITY – przelicz terminarz.');
+}
+
+function attMatchHtml(x, hit) {
+  return `<span class="at-match${hit ? ' hit' : ''}">${hit ? icon('i-star') : ''}<strong>${esc(x.home)}</strong><span class="sep">–</span>${esc(x.away)}
+    ${x.derby ? '<span class="badge at-derby">derby</span>' : ''}<span class="at-val" title="Wartość meczu: siła marek obu drużyn + premia za derby">${x.value}</span></span>`;
+}
+
+function renderAttractiveness() {
+  const host = $('#panel-attract');
+  if (!host) return;
+  if (!refsReady()) { host.innerHTML = ''; return; }
+  const key = attKey(attPayload());
+  const res = att.cache.get(key);
+  if (!res) {
+    host.innerHTML = att.error && att.error.key === key
+      ? `<div class="hero bad"><div class="hero-ico">${icon('i-alert')}</div><div class="grow"><h3>Nie udało się ocenić atrakcyjności</h3><p>${esc(att.error.res.error || '')}</p>
+         <div class="rf-actions"><button class="btn btn-small btn-secondary" data-action="att-retry">${icon('i-refresh')}Spróbuj ponownie</button></div></div></div>`
+      : '<div class="rf-loading"><div class="busy-box" role="status"><div class="spinner" aria-hidden="true"></div><div class="busy-title">Oceniam atrakcyjność…</div></div></div>';
+    return;
+  }
+  const spread = state.data?.spread_hits;
+  const nHits = (res.top || []).length;
+  const breaks = state.model.totalBreaks;
+  const clash = new Set(res.clash_rounds || []);
+  const none = new Set(res.no_hit_rounds || []);
+  let action;
+  if (spread) {
+    action = `<div class="notice info">${icon('i-check')}<span class="grow">Warunek <strong>HITY</strong> jest w danych: ${(spread.matches || []).length} hitów, każdy w innej kolejce.</span>
+      <button class="btn btn-small btn-ghost" data-action="att-unspread">${icon('i-trash')}Usuń warunek</button></div>`;
+  } else {
+    action = `<div class="at-cta"><button class="btn btn-primary" data-action="att-spread"${nHits ? '' : ' disabled'}>${icon('i-star')}Rozłóż hity po kolejkach</button>
+      <span>Dopisze do danych warunek <strong>HITY</strong> (każdy z ${nHits} hitów w innej kolejce) i przeliczy terminarz. Teraz: ${breaks} ${plural(breaks, 'przerwa', 'przerwy', 'przerw')}.</span></div>`;
+  }
+  let cost = '';
+  if (att.before && att.before.key !== key && spread) {
+    const b = att.before;
+    cost = `<p class="rf-note at-cost">${icon('i-info')}<span>Koszt rozłożenia hitów: przerwy <strong>${b.breaks ?? '?'} → ${breaks}</strong>;
+      kolejki z kilkoma hitami ${b.clash} → ${clash.size}; kolejki bez hitu ${b.noHit} → ${none.size}.</span></p>`;
+  }
+  const rows = (res.rounds || []).map((r) => {
+    const hits = r.matches.filter((x) => x.hit);
+    const cls = r.hits >= 2 ? 'clash' : r.hits === 0 ? 'none' : '';
+    const flag = r.hits >= 2 ? `<span class="at-flag">${r.hits} hity naraz</span>` : r.hits === 0 ? '<span class="at-flag">bez hitu</span>' : '';
+    const shown = hits.length ? hits.map((x) => attMatchHtml(x, true)).join('') : (r.best ? attMatchHtml(r.best, false) : '');
+    return `<li class="at-row ${cls}"><span class="at-r">Kol. <strong>${r.round}</strong></span><span class="at-ms">${shown}</span>${flag}</li>`;
+  }).join('');
+  host.innerHTML = `<div class="rf">
+    <section class="rf-hero">
+      <div class="rf-kicker"><span class="kind-ico at-ico">${icon('i-star')}</span>Atrakcyjność terminarza</div>
+      <p class="rf-summary">${esc(res.summary)}</p>
+      ${action}${cost}
+      <p class="rf-note">${icon('i-info')}<span>Hit sezonu: jedna z ${nHits} par o najwyższej wartości (siła marek obu drużyn + premia za derby regionalne).${res.example_values ? ' Wartości marek są przykładowe (pole <code>star_power</code> w danych je nadpisuje).' : ''}</span></p>
+    </section>
+    <section>
+      <div class="legend at-legend"><span>${icon('i-star')}hit sezonu</span><span><i class="at-sw clash"></i>dwa hity w kolejce (konkurują o widza)</span><span><i class="at-sw none"></i>kolejka bez hitu – pokazany najlepszy mecz</span></div>
+      <ul class="at-rounds">${rows}</ul>
+    </section>
+  </div>`;
+}
+
+// ============================================================ wycofanie drużyny (okno)
+const wd = { teams: new Set(), after: 0, res: null, busy: false };
+
+function openWithdraw(prefill) {
+  if (!refsReady()) return;
+  const R = state.model.R;
+  wd.teams = new Set(prefill?.teams || []);
+  wd.after = Number.isInteger(prefill?.after) ? prefill.after : Math.min(R - 1, Math.max(playedRounds(state.resultData), Math.floor(R / 2)));
+  wd.res = prefill?.res || null;
+  wd.busy = false;
+  renderWithdraw();
+  if (!$('#withdraw-dialog').open) $('#withdraw-dialog').showModal();
+}
+
+function renderWithdraw() {
+  if (!state.model) return;
+  const R = state.model.R;
+  const chips = state.model.teams.map((t) => `<label class="team-chip"><input type="checkbox" data-wd-team="${esc(t)}"${wd.teams.has(t) ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('');
+  let out = '';
+  if (wd.busy) out = `<div class="slots-busy"><span class="spinner sm" aria-hidden="true"></span>Przeliczam resztę sezonu…</div>`;
+  else if (wd.res) {
+    const r = wd.res;
+    const ok = REF_OK.has(r.status);
+    out = `<div class="notice ${ok ? 'info' : 'warn'} wd-sum">${icon(ok ? 'i-info' : 'i-alert')}<span class="grow">${esc(r.summary || r.error || '')}</span></div>`;
+    if (ok) {
+      const ch = r.changes || [];
+      out += `<p class="wd-stats"><strong>${(r.cancelled || []).length}</strong> odwołanych meczów · <strong>${ch.length}</strong> przesuniętych · pauzy ${r.pauses_before} → <strong>${r.pauses_after}</strong> · ostatnia kolejka ${r.last_round_before} → <strong>${r.last_round_after}</strong></p>`;
+      if (ch.length) {
+        out += `<ul class="wd-changes">${ch.slice(0, 14).map((c) => `<li><strong>${esc(c.home)}</strong> – ${esc(c.away)}<span class="muted">kolejka ${c.from} → </span><strong>${c.to}</strong></li>`).join('')}
+          ${ch.length > 14 ? `<li class="muted">i ${ch.length - 14} więcej</li>` : ''}</ul>`;
+      }
+    }
+  }
+  $('#withdraw-body').innerHTML = `
+    <p class="season-lead">Drużyna wycofuje się w trakcie sezonu: jej pozostałe mecze są odwołane, a reszta sezonu jest przeliczana tak, by było jak najmniej pustych przebiegów. Rozegrane kolejki się nie zmieniają.</p>
+    <div class="field"><span class="field-label">Wycofane drużyny</span><div class="ed-chips">${chips}</div></div>
+    <div class="field wd-after"><span class="field-label">Po której kolejce</span>
+      <div class="stepper"><button data-action="wd-step" data-delta="-1" aria-label="Wcześniej"${wd.after <= 0 ? ' disabled' : ''}>−</button><strong>${wd.after}</strong>
+      <button data-action="wd-step" data-delta="1" aria-label="Później"${wd.after >= R - 1 ? ' disabled' : ''}>+</button>
+      <span class="muted">${wd.after ? `rozegrane kolejki 1–${wd.after} zostają` : 'przed sezonem'} (z ${R})</span></div></div>
+    <div class="wd-out">${out}</div>`;
+  $('#wd-check').disabled = wd.busy || !wd.teams.size;
+  $('#wd-apply').disabled = wd.busy || !wd.res || !REF_OK.has(wd.res.status);
+}
+
+async function checkWithdraw() {
+  if (!wd.teams.size || wd.busy || !refsReady()) return;
+  wd.busy = true;
+  renderWithdraw();
+  const p = refPayload();
+  const res = await postJson('/api/withdraw', { data: p.data, matches: p.matches, withdrawn: [...wd.teams], played_rounds: wd.after });
+  wd.busy = false;
+  wd.res = res;
+  if ($('#withdraw-dialog').open) renderWithdraw();
+}
+
+/* „Zastosuj”: terminarz z wycofaniem zastępuje wynik; zmiany względem pełnego terminarza są wyróżnione. */
+function applyWithdraw() {
+  const r = wd.res;
+  if (!r || !REF_OK.has(r.status) || !state.data) return;
+  const full = state.baseline;
+  $('#withdraw-dialog').close();
+  applyResult({
+    status: 'FEASIBLE', matches: r.matches, source: 'withdraw', elapsed_seconds: r.seconds,
+    withdraw: { teams: r.withdrawn, after: r.played_rounds, cancelled: (r.cancelled || []).length, changes: (r.changes || []).length },
+  }, clone(state.data));
+  if (full) state.baseline = full;  // kolejne „Zmieniaj jak najmniej” odnosi się do pełnej ligi
+  toast(`Zastosowano wycofanie: ${r.withdrawn.join(', ')} po kolejce ${r.played_rounds}.`);
 }
 
 // ============================================================ zdarzenia
@@ -2576,9 +3518,14 @@ function bindEvents() {
       state.pairForm[t.id === 'pr-a' ? 'a' : 'b'] = t.value;
       renderPairForm();
     } else if (t.closest('#season-dialog')) onSeasonChange(t);
+    else if (t.dataset.wdTeam) {
+      if (t.checked) wd.teams.add(t.dataset.wdTeam); else wd.teams.delete(t.dataset.wdTeam);
+      wd.res = null;
+      renderWithdraw();
+    }
   });
   // Okna dialogowe: klik w tło zamyka (Esc obsługuje przeglądarka).
-  for (const id of ['pick-dialog', 'pair-dialog', 'json-dialog', 'season-dialog']) {
+  for (const id of ['pick-dialog', 'pair-dialog', 'json-dialog', 'season-dialog', 'withdraw-dialog']) {
     const dl = $(`#${id}`);
     dl.addEventListener('click', (e) => { if (e.target === dl) dl.close(); });
   }
@@ -2684,6 +3631,32 @@ function bindEvents() {
       case 'season-open': $('#export-box').open = false; openSeason(); break;
       case 'season-run': runSeason(); break;
       case 'season-close': $('#season-dialog').close(); break;
+      case 'ref-prev': setRefRound(refs.round - 1, 'ref-prev'); break;
+      case 'ref-next': setRefRound(refs.round + 1, 'ref-next'); break;
+      case 'ref-round': toggleListPopFor(btn, openRoundPick); break;
+      case 'ref-city': case 'ref-team-city': toggleListPopFor(btn, openCityPick); break;
+      case 'ref-add': addReferee(); break;
+      case 'ref-del': deleteReferee(Number(btn.dataset.ri)); break;
+      case 'ref-reset': resetRoster(); break;
+      case 'ref-retry': ensureReferees(true); break;
+      case 'att-spread': spreadHits(); break;
+      case 'att-unspread': unspreadHits(); break;
+      case 'att-retry': ensureAttractiveness(true); break;
+      case 'att-open': if (refsReady()) setView('attract'); else toast('Najpierw ułóż terminarz.', true); break;
+      case 'withdraw-open': $('#export-box').open = false; openWithdraw(); break;
+      case 'wd-check': checkWithdraw(); break;
+      case 'wd-apply': applyWithdraw(); break;
+      case 'wd-step':
+        wd.after = Math.max(0, Math.min((state.model?.R || 1) - 1, wd.after + Number(btn.dataset.delta)));
+        wd.res = null;
+        renderWithdraw();
+        break;
+      case 'ref-roster': {
+        refs.rosterOpen = true;
+        const det = $('#rf-roster');
+        if (det) { det.open = true; det.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+        break;
+      }
       default: break;
     }
   });
@@ -2756,6 +3729,7 @@ function bindEvents() {
 
 chatLoad();
 bindEvents();
+bindRefereeEvents();
 // Pływający przycisk asystenta tylko wtedy, gdy górny pasek (z przyciskiem „Asystent”) zniknął z widoku.
 if ('IntersectionObserver' in window) {
   new IntersectionObserver(([e]) => document.body.classList.toggle('header-hidden', !e.isIntersecting)).observe($('.app-header'));

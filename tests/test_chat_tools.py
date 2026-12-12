@@ -342,3 +342,88 @@ def test_summary_shows_all_conditions():
     assert out["nowe_wybory_tv"] == raw["new_tv_picks"]
     assert out["zmiana_w_sezonie"] == {"rozegrane_kolejki": raw["played_rounds"]}
     assert "nowe_wybory_tv" not in state(league()).pokaz_dane()
+
+
+# ---------------------------------------------------------------------- obsada sędziów
+def test_referees_tool_whole_season_and_one_round():
+    """Sędzia nie prowadzi meczu drużyny ze swojego miasta; interfejs dostaje tę samą obsadę i otwiera zakładkę."""
+    st = state(league())
+    assert st.przelicz()["status"] == "FEASIBLE"
+    out = st.obsadz_sedziow()
+    assert out["status"] in ("OPTIMAL", "FEASIBLE")
+    assert out["laczny_dojazd_km"] < out["obsada_po_kolei_km"] and out["oszczednosc_proc"] > 0
+    assert sum(x["mecze"] for x in out["sedziowie"]) == len(st.result["matches"])
+    ev = st.ui[-1]
+    assert ev["type"] == "show_referees" and ev["round"] is None
+    assert ev["result"]["total_km"] == out["laczny_dojazd_km"]
+
+    out3 = st.obsadz_sedziow("3")
+    assert out3["kolejka"] == 3 and st.ui[-1]["round"] == 3
+    games = {(m["home"], m["away"]) for m in st.result["matches"] if m["round"] == 3}
+    assert {tuple(row["mecz"].split(" – ")) for row in out3["obsada"]} == games
+    city = st.ui[-1]["result"]["team_cities"]
+    for row in out3["obsada"]:
+        home, away = row["mecz"].split(" – ")
+        assert row["z_miasta"] not in (city[home], city[away]) and row["stadion"] == city[home]
+    assert len({row["sedzia"] for row in out3["obsada"]}) == len(out3["obsada"])  # jeden mecz na sędziego
+    for bad in (0, 8, "x"):
+        with pytest.raises(ValueError):
+            st.obsadz_sedziow(bad)
+
+
+def test_referees_tool_custom_roster_and_missing_city():
+    data = {"teams": ["Alfa", "Beta", "Gamma", "Delta"],
+            "referees": [{"id": "R1", "city": "Warszawa"}, {"id": "R2", "city": "Kraków"},
+                         {"id": "R3", "city": "Poznań"}, {"id": "R4", "city": "Łódź"}]}
+    result = {"status": "FEASIBLE", "matches": [
+        {"round": 1, "home": "Alfa", "away": "Beta"}, {"round": 1, "home": "Gamma", "away": "Delta"},
+        {"round": 2, "home": "Alfa", "away": "Gamma"}, {"round": 2, "home": "Delta", "away": "Beta"},
+        {"round": 3, "home": "Delta", "away": "Alfa"}, {"round": 3, "home": "Beta", "away": "Gamma"}]}
+    st = state(data, result)
+    out = st.obsadz_sedziow()
+    assert out["status"] == "MISSING_CITIES" and out["brak_miasta"] == ["Alfa", "Beta", "Gamma", "Delta"]
+    assert st.ui[-1]["type"] == "show_referees"
+
+    st.data["team_cities"] = {"Alfa": "Warszawa", "Beta": "Kraków", "Gamma": "Gdańsk", "Delta": "Wrocław"}
+    out = st.obsadz_sedziow(1)
+    assert out["status"] == "OPTIMAL" and out["przykladowa_kadra"] is False
+    assert {row["sedzia"] for row in out["obsada"]} <= {"R1", "R2", "R3", "R4"}
+    for row in out["obsada"]:
+        assert not (row["sedzia"] == "R1" and "Alfa" in row["mecz"]) and not (row["sedzia"] == "R2" and "Beta" in row["mecz"])
+    st.zmien_nazwe_druzyny("Alfa", "Omega")  # miasto drużyny idzie za nową nazwą
+    assert st.data["team_cities"]["Omega"] == "Warszawa" and "Alfa" not in st.data["team_cities"]
+
+
+def test_referees_tool_needs_a_schedule():
+    with pytest.raises(ValueError, match="najpierw przelicz"):
+        state(league()).obsadz_sedziow()
+
+
+# ---------------------------------------------------------------------- atrakcyjność i wycofanie drużyny
+def test_attractiveness_tool_spreads_hits_and_reports_cost():
+    st = state(league(), minimize_breaks=True)
+    assert st.przelicz()["status"] == "FEASIBLE"
+    out = st.atrakcyjnosc()
+    assert out["podsumowanie"] and len(out["hity"]) == st.num_rounds() and st.ui[-1] == {"type": "open_tab", "tab": "attract"}
+    assert "spread_hits" not in st.data
+    out = st.atrakcyjnosc(rozloz=True)
+    assert st.data["spread_hits"]["id"] == "HITY" and len(st.data["spread_hits"]["matches"]) == st.num_rounds()
+    assert out["przeliczenie"]["status"] == "FEASIBLE"
+    assert out["po"]["kolejki_z_kilkoma_hitami"] == [] and out["po"]["kolejki_bez_hitu"] == []
+    assert isinstance(out["przed"]["przerwy"], int) and isinstance(out["po"]["przerwy"], int)
+    assert {"type": "highlight", "id": "HITY"} in st.ui
+
+
+def test_withdraw_tool_is_a_preview_with_ui_event():
+    st = state(league())
+    assert st.przelicz()["status"] == "FEASIBLE"
+    before = [dict(m) for m in st.result["matches"]]
+    out = st.wycofaj_druzyne(["legia"], 3)
+    assert out["status"] in ("OPTIMAL", "FEASIBLE") and out["odwolane_mecze"] == 4
+    ev = st.ui[-1]
+    assert ev["type"] == "show_withdraw" and ev["teams"] == ["Legia"] and ev["after"] == 3
+    assert all("Legia" not in (m["home"], m["away"]) for m in ev["result"]["matches"] if m["round"] > 3)
+    assert st.result["matches"] == before and not st.changed_data  # podgląd niczego nie zmienia
+    for bad in ((["Nieznana"], 3), (["Legia"], 7), ([], 3)):
+        with pytest.raises(ValueError):
+            st.wycofaj_druzyne(*bad)
