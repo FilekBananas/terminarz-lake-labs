@@ -21,3 +21,5 @@ fuzz_seed.txt
 fuzz_service.log
 FUZZ_STOP
 fuzz_service.pid
+app_server.log
+app_server.pid
