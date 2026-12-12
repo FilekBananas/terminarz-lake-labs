@@ -39,6 +39,15 @@
     <symbol id="i-code" viewBox="0 0 24 24"><path d="M8.5 8 4.5 12l4 4M15.5 8l4 4-4 4"/></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V8z"/><path d="M14 3v5h5"/></symbol>
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M3.5 9.2h17M3.5 14.8h17M9.2 3.5v17M14.8 3.5v17"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4 3.5 7.5 7 11M3.5 7.5H16M17 13l3.5 3.5L17 20M20.5 16.5H8"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M10.6 6.1A9.6 9.6 0 0 1 12 6c6 0 9.5 6 9.5 6a16.5 16.5 0 0 1-2.6 3.3M6.6 7.6C4 9.4 2.5 12 2.5 12S6 18 12 18c1.8 0 3.3-.5 4.6-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></symbol>
+    <symbol id="i-chev-down" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></symbol>
+    <symbol id="i-chev-left" viewBox="0 0 24 24"><path d="M14.5 6 8.5 12l6 6"/></symbol>
+    <symbol id="i-chev-right" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
+    <symbol id="i-wand" viewBox="0 0 24 24"><path d="M4 20 14.5 9.5M13 5V3M13 11V9M9 7H7M19 7h-2M16.3 4.2l1.4-1.4M16.3 9.8l1.4 1.4M9.7 4.2 8.3 2.8"/><path d="m14.5 9.5 2 2"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-season" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.2"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15.5h4.5M12 13l2.5 2.5L12 18"/></symbol>
     <symbol id="i-report" viewBox="0 0 24 24"><path d="M14 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
   </defs>
 </svg>
@@ -87,10 +96,16 @@
             Wybory telewizji
             <span class="tip" tabindex="0" data-tip="Mecz, który telewizja chce pokazać w danej kolejce. Gospodarz jest opcjonalny: bez niego mecz może się odbyć u którejkolwiek z drużyn.">?</span>
           </h2>
-          <button class="btn btn-small btn-secondary" data-action="add-row" data-field="tv_picks">
-            <svg class="ico"><use href="#i-plus"/></svg>Dodaj
-          </button>
+          <div class="head-actions">
+            <button class="btn btn-small btn-ghost" id="slots-open-btn" data-action="slots-open" title="Gdzie telewizja może wybrać mecz dwóch drużyn?">
+              <svg class="ico"><use href="#i-grid"/></svg>Możliwe kolejki
+            </button>
+            <button class="btn btn-small btn-secondary" data-action="add-row" data-field="tv_picks">
+              <svg class="ico"><use href="#i-plus"/></svg>Dodaj
+            </button>
+          </div>
         </div>
+        <div class="slots-tool" id="slots-tool" hidden></div>
         <div id="editor-tv_picks"></div>
         <div id="editor-new_tv_picks-wrap" hidden>
           <div class="block-head sub">
@@ -151,12 +166,20 @@
           <span class="input-suffix"><input type="number" id="time-limit" min="1" max="300" step="1" value="10"><span>s</span></span>
           <span class="tip tip-up" tabindex="0" data-tip="Najdłuższy czas liczenia. Dla 8 drużyn wynik jest zwykle po ułamku sekundy; przy dużych ligach z minimalizacją przerw solver wykorzystuje cały limit.">?</span>
         </label>
-        <label class="switch">
-          <input type="checkbox" id="minimize-breaks" checked>
-          <span class="switch-track" aria-hidden="true"></span>
-          <span>Minimalizuj przerwy</span>
-          <span class="tip tip-up tip-right" tabindex="0" data-tip="Solver szuka terminarza z jak najmniejszą łączną liczbą przerw (przerwa: dwa kolejne mecze u siebie albo dwa kolejne na wyjeździe).">?</span>
-        </label>
+        <div class="switches">
+          <label class="switch">
+            <input type="checkbox" id="keep-stable" checked>
+            <span class="switch-track" aria-hidden="true"></span>
+            <span>Zmieniaj jak najmniej</span>
+            <span class="tip tip-up" tabindex="0" data-tip="Przy kolejnym przeliczeniu zachowuje jak najwięcej meczów z poprzedniego terminarza. Działa, gdy jest już ułożony terminarz tej samej ligi.">?</span>
+          </label>
+          <label class="switch">
+            <input type="checkbox" id="minimize-breaks" checked>
+            <span class="switch-track" aria-hidden="true"></span>
+            <span>Minimalizuj przerwy</span>
+            <span class="tip tip-up tip-right" tabindex="0" data-tip="Solver szuka terminarza z jak najmniejszą łączną liczbą przerw (przerwa: dwa kolejne mecze u siebie albo dwa kolejne na wyjeździe). Razem z „Zmieniaj jak najmniej” najpierw ogranicza zmiany, potem przerwy.">?</span>
+          </label>
+        </div>
       </div>
       <p class="validation" id="validation-summary" role="alert"></p>
       <button class="btn btn-primary btn-xl" id="solve-btn">
@@ -180,21 +203,32 @@
           <button class="tab" role="tab" data-view="report"><svg class="ico"><use href="#i-report"/></svg>Raport<span class="tab-dot" id="report-dot" hidden></span></button>
         </div>
         <div class="tabs-tools">
-          <label class="search" id="search-box">
-            <svg class="ico"><use href="#i-search"/></svg>
-            <input type="search" id="team-search" placeholder="Szukaj drużyny…" list="team-datalist" autocomplete="off" aria-label="Szukaj drużyny">
-            <datalist id="team-datalist"></datalist>
-          </label>
-          <div class="export" id="export-box">
-            <button class="btn btn-small btn-secondary" id="export-schedule" title="Terminarz: kolejka; gospodarz; gość">
-              <svg class="ico"><use href="#i-download"/></svg>CSV terminarza
-            </button>
-            <button class="btn btn-small btn-secondary" id="export-matrix" title="Macierz dom–wyjazd z liczbą przerw">
-              <svg class="ico"><use href="#i-download"/></svg>CSV macierzy
-            </button>
-            <button class="btn btn-small btn-ghost" id="export-json" title="Wynik w formacie z karty zadania"><svg class="ico"><use href="#i-download"/></svg>JSON</button>
-          </div>
+          <button class="btn btn-small btn-secondary" id="season-btn" data-action="season-open" title="Rozegrane kolejki, nowy wybór telewizji, zamknięcie stadionu" hidden>
+            <svg class="ico"><use href="#i-season"/></svg>Zmiana w sezonie…
+          </button>
+          <details class="menu" id="export-box">
+            <summary class="btn btn-small btn-secondary"><svg class="ico"><use href="#i-download"/></svg>Eksport<svg class="ico chev"><use href="#i-chev-down"/></svg></summary>
+            <div class="menu-list" role="menu">
+              <button class="menu-item" id="export-schedule" role="menuitem">
+                <svg class="ico"><use href="#i-calendar"/></svg><span><strong>CSV terminarza</strong><small>kolejka;gospodarz;gość</small></span>
+              </button>
+              <button class="menu-item" id="export-matrix" role="menuitem">
+                <svg class="ico"><use href="#i-grid"/></svg><span><strong>CSV macierzy dom–wyjazd</strong><small>H/A w każdej kolejce i liczba przerw</small></span>
+              </button>
+              <button class="menu-item" id="export-json" role="menuitem">
+                <svg class="ico"><use href="#i-code"/></svg><span><strong>JSON wyniku</strong><small>format z karty zadania</small></span>
+              </button>
+            </div>
+          </details>
         </div>
+      </div>
+      <div class="view-toolbar" id="view-toolbar" hidden>
+        <label class="search" id="search-box">
+          <svg class="ico"><use href="#i-search"/></svg>
+          <input type="search" id="team-search" placeholder="Szukaj drużyny…" list="team-datalist" autocomplete="off" aria-label="Szukaj drużyny">
+          <datalist id="team-datalist"></datalist>
+        </label>
+        <button class="btn btn-small btn-chg" id="diff-toggle" data-action="toggle-diff" aria-pressed="true" hidden></button>
       </div>
 
       <div class="tab-panel" id="panel-schedule" role="tabpanel"></div>
@@ -205,7 +239,7 @@
       <div class="busy" id="busy" hidden>
         <div class="busy-box" role="status" aria-live="polite">
           <div class="spinner" aria-hidden="true"></div>
-          <div class="busy-title">Przeliczam terminarz…</div>
+          <div class="busy-title" id="busy-title">Przeliczam terminarz…</div>
           <div class="busy-sub" id="busy-sub"></div>
           <div class="progress"><div class="progress-bar" id="progress-bar"></div></div>
         </div>
@@ -215,6 +249,40 @@
 </main>
 
 <footer class="app-footer">Terminarz ligi · aplikacja operatora · solver CP-SAT (OR-Tools) · licencja MIT · działa bez internetu</footer>
+
+<!-- Sezon drużyny: panel boczny (Esc albo klik w tło zamyka, strzałki zmieniają drużynę) -->
+<dialog class="team-dialog" id="team-dialog" aria-labelledby="team-dialog-title">
+  <div class="td-head">
+    <div class="td-title">
+      <span class="td-kicker">Sezon drużyny</span>
+      <h2 id="team-dialog-title"></h2>
+    </div>
+    <div class="td-nav">
+      <button class="icon-btn" data-action="team-prev" title="Poprzednia drużyna (strzałka w lewo)" aria-label="Poprzednia drużyna"><svg class="ico"><use href="#i-chev-left"/></svg></button>
+      <button class="icon-btn" data-action="team-next" title="Następna drużyna (strzałka w prawo)" aria-label="Następna drużyna"><svg class="ico"><use href="#i-chev-right"/></svg></button>
+      <button class="icon-btn" data-action="team-close" title="Zamknij (Esc)" aria-label="Zamknij"><svg class="ico"><use href="#i-x"/></svg></button>
+    </div>
+  </div>
+  <div class="td-body" id="team-dialog-body"></div>
+</dialog>
+
+<!-- Zmiana w trakcie sezonu (K23) -->
+<dialog class="modal-dialog" id="season-dialog" aria-labelledby="season-title">
+  <div class="td-head">
+    <div class="td-title">
+      <span class="td-kicker">Zmiana w trakcie sezonu</span>
+      <h2 id="season-title">Przeplanuj resztę sezonu</h2>
+    </div>
+    <div class="td-nav">
+      <button class="icon-btn" data-action="season-close" title="Zamknij (Esc)" aria-label="Zamknij"><svg class="ico"><use href="#i-x"/></svg></button>
+    </div>
+  </div>
+  <div class="td-body" id="season-body"></div>
+  <div class="modal-foot">
+    <button class="btn btn-ghost" data-action="season-close">Anuluj</button>
+    <button class="btn btn-primary" id="season-run" data-action="season-run"><svg class="ico"><use href="#i-refresh"/></svg>Przelicz zmianę</button>
+  </div>
+</dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 

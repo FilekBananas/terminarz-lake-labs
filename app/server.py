@@ -13,6 +13,8 @@ Endpointy:
     GET  /api/examples           lista testów jawnych z pakietu
     GET  /api/examples/<nazwa>   dane jednego testu jawnego
     POST /api/solve              dane testu (JSON) -> wynik solvera z dodatkami dla operatora
+    POST /api/repair             propozycja naprawy sprzeczności (K21): najmniej warunków do usunięcia
+    POST /api/tv-slots           {"data", "teams": [A, B]} -> kolejki, w których telewizja może wybrać mecz A–B
 """
 from __future__ import annotations
 
@@ -186,21 +188,59 @@ def parse_solve_request(body: dict) -> tuple[dict, float, bool]:
     return data, tl, bool(body.get("minimize_breaks", False))
 
 
-def run_solver(data: dict, time_limit: float, minimize_breaks: bool, workers: int) -> dict:
-    from solver.api import solve_dict  # import tutaj: błąd w solverze nie blokuje startu serwera
-
-    raw = dict(data)
+def _scored_with_breaks(raw: dict, minimize_breaks: bool) -> dict:
+    """Przełącznik „Minimalizuj przerwy”: dopisuje K5 do `scored`, jeśli brak tam celu „przerwy”."""
     scored = raw.get("scored")
     scored = list(scored) if isinstance(scored, list) else []
     if minimize_breaks and not any(c in BREAK_OBJECTIVE_CODES for c in scored):
         raw["scored"] = scored + ["K5"]
-    with _SOLVE_LOCK:
-        res = solve_dict(raw, time_limit=time_limit, workers=workers)
+    return raw
+
+
+def _finish(res: dict, time_limit: float) -> dict:
     res["time_limit"] = time_limit
-    res["minimize_breaks"] = minimize_breaks
     if res.get("status") == "INVALID_INPUT":
         res["reason_pl"] = reason_pl(str(res.get("reason", "")))
     return res
+
+
+def run_solver(data: dict, time_limit: float, minimize_breaks: bool, workers: int) -> dict:
+    from solver.api import solve_dict  # import tutaj: błąd w solverze nie blokuje startu serwera
+
+    raw = _scored_with_breaks(dict(data), minimize_breaks)
+    with _SOLVE_LOCK:
+        res = solve_dict(raw, time_limit=time_limit, workers=workers)
+    res["minimize_breaks"] = minimize_breaks
+    return _finish(res, time_limit)
+
+
+def run_repair(data: dict, time_limit: float, workers: int) -> dict:
+    """Propozycja naprawy (K21): najmniej wyborów telewizji i par bezpieczeństwa do usunięcia."""
+    from solver.api import repair_dict
+
+    with _SOLVE_LOCK:
+        res = repair_dict(dict(data), time_limit=time_limit, workers=workers)
+    return _finish(res, time_limit)
+
+
+def parse_tv_slots_request(body) -> tuple[dict, list[str], float]:
+    """Koperta {"data": {...}, "teams": [A, B], "time_limit": ...}."""
+    if not isinstance(body, dict) or not isinstance(body.get("data"), dict):
+        raise BadRequest("Wyślij kopertę {\"data\": {...}, \"teams\": [A, B]}.")
+    teams = body.get("teams")
+    if not isinstance(teams, list) or len(teams) != 2 or not all(isinstance(t, str) and t for t in teams):
+        raise BadRequest("Pole „teams” musi zawierać dwie nazwy drużyn.")
+    _, tl, _ = parse_solve_request({"data": body["data"], "time_limit": body.get("time_limit", 15)})
+    return dict(body["data"]), list(teams), tl
+
+
+def run_tv_slots(data: dict, teams: list[str], time_limit: float, workers: int) -> dict:
+    """„Gdzie telewizja może wybrać mecz A–B?”: kolejki i gospodarze, przy których terminarz istnieje."""
+    from solver.api import tv_slots_dict
+
+    with _SOLVE_LOCK:
+        res = tv_slots_dict(data, teams, time_limit=time_limit, workers=workers)
+    return _finish(res, time_limit)
 
 
 # ============================================================ HTTP
@@ -259,38 +299,59 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, target.read_bytes(), ctype)
 
     # --------------------------------------------------------- POST
-    def do_POST(self) -> None:
-        path = urlparse(self.path).path
-        if path != "/api/solve":
-            return self._error(404, f"Nie znaleziono: {path}")
+    def _read_json(self):
+        """Treść zapytania jako JSON; przy błędzie wysyła odpowiedź 4xx i zwraca None."""
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
-            return self._error(400, "Niepoprawny nagłówek Content-Length.")
+            self._error(400, "Niepoprawny nagłówek Content-Length.")
+            return None
         if length <= 0:
-            return self._error(400, "Puste zapytanie: wyślij dane testu w formacie JSON.")
+            self._error(400, "Puste zapytanie: wyślij dane testu w formacie JSON.")
+            return None
         if length > MAX_BODY_BYTES:
-            return self._error(413, "Dane są za duże (limit 16 MB).")
+            self._error(413, "Dane są za duże (limit 16 MB).")
+            return None
         raw_body = self.rfile.read(length)
         try:
-            body = json.loads(raw_body.decode("utf-8"))
+            return json.loads(raw_body.decode("utf-8"))
         except UnicodeDecodeError:
-            return self._error(400, "Dane muszą być zapisane w kodowaniu UTF-8.")
+            self._error(400, "Dane muszą być zapisane w kodowaniu UTF-8.")
         except json.JSONDecodeError as e:
-            return self._error(400, f"Niepoprawny JSON: {e.msg} (wiersz {e.lineno}, kolumna {e.colno}).")
-        try:
-            data, time_limit, minimize = parse_solve_request(body)
-        except BadRequest as e:
-            return self._error(400, str(e))
+            self._error(400, f"Niepoprawny JSON: {e.msg} (wiersz {e.lineno}, kolumna {e.colno}).")
+        return None
+
+    def do_POST(self) -> None:
+        path = urlparse(self.path).path
+        routes = {"/api/solve": self._post_solve, "/api/repair": self._post_repair, "/api/tv-slots": self._post_tv_slots}
+        handler = routes.get(path)
+        if handler is None:
+            return self._error(404, f"Nie znaleziono: {path}")
+        body = self._read_json()
+        if body is None:
+            return None
         t0 = time.monotonic()
         try:
-            res = run_solver(data, time_limit, minimize, self.workers)
+            res = handler(body)
+        except BadRequest as e:
+            return self._error(400, str(e))
         except Exception as e:  # błąd programu: czytelny komunikat dla operatora, ślad w logu serwera
             traceback.print_exc()
-            return self._error(500, "Błąd solvera podczas liczenia terminarza.",
-                               detail=f"{type(e).__name__}: {e}")
+            return self._error(500, "Błąd solvera podczas liczenia.", detail=f"{type(e).__name__}: {e}")
         res["server_seconds"] = round(time.monotonic() - t0, 2)
         self._json(200, res)
+
+    def _post_solve(self, body) -> dict:
+        data, time_limit, minimize = parse_solve_request(body)
+        return run_solver(data, time_limit, minimize, self.workers)
+
+    def _post_repair(self, body) -> dict:
+        data, time_limit, _ = parse_solve_request(body)
+        return run_repair(data, time_limit, self.workers)
+
+    def _post_tv_slots(self, body) -> dict:
+        data, teams, time_limit = parse_tv_slots_request(body)
+        return run_tv_slots(data, teams, time_limit, self.workers)
 
 
 def main(argv: list[str] | None = None) -> None:
