@@ -3311,8 +3311,10 @@ function unspreadHits() {
 }
 
 function attMatchHtml(x, hit) {
+  const fs = Array.isArray(x.factors) ? x.factors : [];
+  const why = fs.map((f, i) => (i === 0 ? `${f.name} ${f.points}` : `${f.name} +${f.points}`)).join(' · ');
   return `<span class="at-match${hit ? ' hit' : ''}">${hit ? icon('i-star') : ''}<strong>${esc(x.home)}</strong><span class="sep">–</span>${esc(x.away)}
-    ${x.derby ? '<span class="badge at-derby">derby</span>' : ''}<span class="at-val" title="Wartość meczu: siła marek obu drużyn + premia za derby">${x.value}</span></span>`;
+    ${x.derby ? '<span class="badge at-derby">derby</span>' : ''}${why ? `<span class="at-why">${esc(why)}</span>` : ''}<span class="at-val" title="Przewidywana atrakcyjność: ${esc(why || 'marka + derby')}">${x.value}</span></span>`;
 }
 
 function renderAttractiveness() {
@@ -3359,7 +3361,7 @@ function renderAttractiveness() {
       <div class="rf-kicker"><span class="kind-ico at-ico">${icon('i-star')}</span>Atrakcyjność terminarza</div>
       <p class="rf-summary">${esc(res.summary)}</p>
       ${action}${cost}
-      <p class="rf-note">${icon('i-info')}<span>Hit sezonu: jedna z ${nHits} par o najwyższej wartości (siła marek obu drużyn + premia za derby regionalne).${res.example_values ? ' Wartości marek są przykładowe (pole <code>star_power</code> w danych je nadpisuje).' : ''}</span></p>
+      <p class="rf-note">${icon('i-info')}<span>Przewidywany hit: jedna z ${nHits} par o najwyższej wartości – marka obu drużyn, derby (do 55 km), rywalizacje, forma i stawka w tabeli (pola <code>form</code>, <code>table</code>, <code>rivalries</code> w danych).${res.example_values ? ' Wartości marek są przykładowe (pole <code>star_power</code> w danych je nadpisuje).' : ''}</span></p>
     </section>
     <section>
       <div class="legend at-legend"><span>${icon('i-star')}hit sezonu</span><span><i class="at-sw clash"></i>dwa hity w kolejce (konkurują o widza)</span><span><i class="at-sw none"></i>kolejka bez hitu – pokazany najlepszy mecz</span></div>

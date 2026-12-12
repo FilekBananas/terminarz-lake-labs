@@ -15,16 +15,18 @@ import itertools
 
 from .referees import _norm, CLUBS, city_of, km
 
-# Przykładowe wartości (popularność marek, frekwencja) – do podmiany przez operatora.
+# Wartości startowe star power (0–100): szacunek siły marki z wielkości bazy kibiców i frekwencji,
+# nowych stadionów, ostatnich sukcesów (mistrzostwa, puchary) i medialności. To nie są dane PZPN –
+# operator nadpisuje je polem `star_power` (np. z oglądalności i sprzedaży biletów).
 STAR_POWER: dict[str, int] = {
-    "legia": 90, "lech": 85, "wisla": 75, "widzew": 75, "gornik": 70, "slask": 70, "jagiellonia": 70,
-    "rakow": 70, "lechia": 65, "pogon": 65, "ruch": 65, "cracovia": 60, "zaglebie": 55, "piast": 55,
-    "korona": 55, "motor": 55, "arka": 55, "wieczysta": 50, "radomiak": 50, "polonia": 50, "lks": 45,
-    "stal": 45, "miedz": 45, "gks": 50, "puszcza": 40, "termalica": 40, "warta": 40, "odra": 40,
-    "resovia": 40, "stomil": 40, "chrobry": 35, "znicz": 35,
+    "legia": 95, "lech": 90, "widzew": 80, "wisla": 78, "gornik": 75, "jagiellonia": 72, "pogon": 70,
+    "rakow": 70, "slask": 68, "lechia": 65, "ruch": 65, "cracovia": 60, "motor": 60, "gks": 58,
+    "korona": 55, "arka": 55, "wieczysta": 55, "lks": 52, "zaglebie": 50, "piast": 50, "polonia": 50,
+    "radomiak": 48, "miedz": 45, "stal": 42, "odra": 40, "stomil": 40, "warta": 38, "termalica": 38,
+    "puszcza": 35, "resovia": 35, "chrobry": 32, "znicz": 30,
 }
 DEFAULT_STAR = 40
-DERBY_KM = 75          # drużyny bliżej niż tyle km to derby regionalne
+DERBY_KM = 55          # drużyny bliżej niż tyle km to derby (to samo miasto, aglomeracja, sąsiedzi)
 DERBY_BONUS = 40
 
 
@@ -48,8 +50,58 @@ def is_derby(data: dict, a: str, b: str) -> bool:
     return bool(ca and cb and km(ca, cb) <= DERBY_KM)
 
 
+# Rywalizacje spoza sąsiedztwa (przykładowe; dane mogą podać własne w polu `rivalries`).
+RIVALRIES = [("Legia", "Lech"), ("Legia", "Wisla"), ("Miedz", "Chrobry"), ("Slask", "Zaglebie"),
+             ("Slask", "Miedz"), ("Pogon", "Chemik")]
+RIVALRY_BONUS = 30
+FORM_MAX = 20          # obie drużyny z 5 zwycięstwami z rzędu
+TOP_BONUS, BOTTOM_BONUS = 30, 15
+
+
+def _form_points(res: str) -> int:
+    """Ostatnie wyniki („WWDLW” albo po polsku „ZZRPZ”): zwycięstwo 3, remis 1, porażka 0."""
+    pts = {"W": 3, "Z": 3, "D": 1, "R": 1}
+    return sum(pts.get(c, 0) for c in str(res).upper()[-5:])
+
+
+def _is_rivalry(data: dict, a: str, b: str) -> bool:
+    pairs = data.get("rivalries")
+    pairs = RIVALRIES if pairs is None else pairs
+    na, nb = _norm(a), _norm(b)
+    for p in pairs:
+        if isinstance(p, (list, tuple)) and len(p) == 2:
+            x, y = _norm(p[0]), _norm(p[1])
+            if {x, y} == {na, nb} or ({x, y} <= set(na.split()) | set(nb.split()) and x in na + " " + nb):
+                return True
+    return False
+
+
+def factors(data: dict, a: str, b: str) -> list[dict]:
+    """Przewidywana atrakcyjność meczu rozbita na czynniki (z rozmowy z PZPN):
+    marka (star power), derby, rywalizacja, forma (seria wyników) i stawka w tabeli."""
+    out = [{"name": "marka", "points": star_of(data, a) + star_of(data, b)}]
+    derby = is_derby(data, a, b)
+    if derby:
+        out.append({"name": "derby", "points": DERBY_BONUS})
+    elif _is_rivalry(data, a, b):
+        out.append({"name": "rywalizacja", "points": RIVALRY_BONUS})
+    form = data.get("form") or {}
+    if a in form or b in form:
+        pts = _form_points(form.get(a, "")) + _form_points(form.get(b, ""))
+        if pts:
+            out.append({"name": "forma", "points": round(FORM_MAX * pts / 30)})
+    table = [t for t in (data.get("table") or []) if isinstance(t, str)]
+    if a in table and b in table:
+        ia, ib = table.index(a), table.index(b)
+        if ia < 4 and ib < 4:
+            out.append({"name": "mecz na szczycie", "points": TOP_BONUS})
+        elif ia >= len(table) - 3 and ib >= len(table) - 3:
+            out.append({"name": "mecz o utrzymanie", "points": BOTTOM_BONUS})
+    return out
+
+
 def match_value(data: dict, a: str, b: str) -> int:
-    return star_of(data, a) + star_of(data, b) + (DERBY_BONUS if is_derby(data, a, b) else 0)
+    return sum(f["points"] for f in factors(data, a, b))
 
 
 def top_matches(data: dict, count: int | None = None) -> list[dict]:
@@ -58,8 +110,11 @@ def top_matches(data: dict, count: int | None = None) -> list[dict]:
     n = len(teams)
     if count is None:
         count = n if n % 2 else n - 1
-    pairs = [{"teams": [a, b], "value": match_value(data, a, b), "derby": is_derby(data, a, b)}
-             for a, b in itertools.combinations(teams, 2)]
+    pairs = []
+    for a, b in itertools.combinations(teams, 2):
+        fs = factors(data, a, b)
+        pairs.append({"teams": [a, b], "value": sum(f["points"] for f in fs), "derby": is_derby(data, a, b),
+                      "factors": fs})
     pairs.sort(key=lambda p: (-p["value"], p["teams"]))
     return pairs[:max(0, count)]
 
@@ -103,8 +158,9 @@ def analyze(data: dict, matches: list[dict]) -> dict:
     for r in sorted(rounds):
         ms = []
         for m in rounds[r]:
-            v = match_value(data, m["home"], m["away"])
-            ms.append({"home": m["home"], "away": m["away"], "value": v,
+            fs = factors(data, m["home"], m["away"])
+            v = sum(f["points"] for f in fs)
+            ms.append({"home": m["home"], "away": m["away"], "value": v, "factors": fs,
                        "derby": is_derby(data, m["home"], m["away"]),
                        "hit": frozenset((m["home"], m["away"])) in hit_keys})
         ms.sort(key=lambda x: -x["value"])
@@ -113,7 +169,7 @@ def analyze(data: dict, matches: list[dict]) -> dict:
     no_hit = [p["round"] for p in per_round if p["hits"] == 0]
     clash = [p["round"] for p in per_round if p["hits"] >= 2]
     n_hits = sum(p["hits"] for p in per_round)
-    parts = [f"Hity sezonu (najwyższy star power i derby): {n_hits} meczów w {len(per_round)} kolejkach."]
+    parts = [f"Przewidywane hity sezonu (marka, derby, rywalizacje, forma, tabela): {n_hits} meczów w {len(per_round)} kolejkach."]
     if clash:
         parts.append(f"Dwa lub więcej hitów naraz w kolejkach: {', '.join(map(str, clash))} – konkurują o widza.")
     else:

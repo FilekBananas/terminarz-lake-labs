@@ -91,7 +91,7 @@ które solver pomija). Każdy dodatek zwraca też zdanie po polsku, co zrobił.
   - Kadrę podaje pole `referees: [{id, city}]`, miasta drużyn `team_cities`; domyślnie przykładowa kadra (2× więcej sędziów niż meczów w kolejce).
   - Na testach jawnych dojazdy są o 40–55% krótsze niż przy obsadzie po kolei.
 - **Atrakcyjność** (`POST /api/attractiveness`):
-  - Wartość meczu to suma „star power” drużyn (pole `star_power`, domyślnie wartości przykładowe) plus premia za derby (miasta bliżej niż 75 km).
+  - Wartość meczu to suma „star power” drużyn (pole `star_power`, domyślnie wartości przykładowe) plus premia za derby (miasta bliżej niż 55 km).
   - Hity sezonu to tyle najatrakcyjniejszych meczów, ile kolejek w rundzie.
   - Pole `spread_hits: {id, matches}` rozkłada hity po różnych kolejkach. Rozpisujemy je na warunki K16 (min. odstęp 1), więc solver to gwarantuje, a przy sprzeczności raport wskazuje kolidujące hity.
 - **Wycofanie drużyny w trakcie sezonu** (`POST /api/withdraw`):
