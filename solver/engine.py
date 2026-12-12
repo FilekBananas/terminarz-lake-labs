@@ -7,6 +7,8 @@ Przebieg dla jednego testu:
   2. Pełny model CP-SAT (`rules.py`) z podpowiedzią z kroku 1 poprawia wynik (mniej przerw,
      mniej zmian w K23) albo dowodzi, że terminarza nie ma.
   3. Przy sprzeczności: nieredukowalny zbiór kolidujących warunków (K19, K20).
+Zmiana w trakcie sezonu (K23) zamiast kroku 1 ma naprawę lokalną (`_Repair`): wiele małych
+modeli z kilkoma „wolnymi” kolejkami; pełny model liczy dopiero, gdy naprawa nic nie znalazła.
 
 Bezpieczeństwo wyniku (karta: fałszywa sprzeczność kosztuje punkty):
 - INFEASIBLE_PROVEN tylko po dowodzie CP-SAT dla warunków TWARDYCH. Warunki miękkie (K6–K8)
@@ -16,6 +18,7 @@ Bezpieczeństwo wyniku (karta: fałszywa sprzeczność kosztuje punkty):
 from __future__ import annotations
 
 import os
+import random
 import threading
 import time
 
@@ -101,15 +104,20 @@ class _Saver(cp_model.CpSolverSolutionCallback):
         self.inc.offer(self.lm.schedule(self.Value))
 
 
+def _changes(lm):
+    """K23: liczba meczów poprzedniego terminarza (po rozegranych kolejkach), które w modelu
+    mają inną kolejkę albo innego gospodarza."""
+    inst, idx = lm.inst, lm.idx
+    return sum(1 - lm.host_expr(idx[h], idx[a], r - 1)
+               for r, h, a in inst.previous if r > inst.played_rounds)
+
+
 def _objective(lm) -> None:
     inst = lm.inst
     terms = []
     if inst.in_season:
         # K23: jak najmniej meczów z inną kolejką albo innym gospodarzem niż poprzednio.
-        idx = lm.idx
-        changes = sum(1 - lm.host_expr(idx[h], idx[a], r - 1)
-                      for r, h, a in inst.previous if r > inst.played_rounds)
-        terms.append((1000, changes))
+        terms.append((1000, _changes(lm)))
     if any(c in BREAK_OBJECTIVES for c in inst.scored):
         terms.append((1, lm.total_breaks()))
         if os.environ.get("SOLVER_LB") == "1":
@@ -151,8 +159,13 @@ def _season(inst: Instance, autumn) -> list[tuple[int, str, str]]:
     return sorted(out)
 
 
-def _dirty_rounds(inst: Instance) -> set[int]:
-    """K23: kolejki jesienne (1-based, nierozegrane), w których poprzedni terminarz łamie nowe warunki."""
+def _dirty_rounds(inst: Instance) -> tuple[set[int], set[int]]:
+    """K23: kolejki jesienne (1-based, nierozegrane), w których poprzedni terminarz łamie warunki.
+
+    Zwraca dwa zbiory: kolejki, w których trzeba zmienić PARY (wybór telewizji w innej kolejce,
+    zakazany mecz, za mały odstęp dwóch meczów), oraz kolejki, w których wystarczy zmiana
+    gospodarza (zamknięty stadion, nakaz gry u siebie, pary i grupy bezpieczeństwa, gospodarz
+    wskazany przez telewizję, za długa seria)."""
     L, P = inst.rounds_per_leg, inst.played_rounds
     autumn = [(r, h, a) for r, h, a in inst.previous if r <= L]
     where = {frozenset((h, a)): r for r, h, a in autumn}
@@ -160,59 +173,167 @@ def _dirty_rounds(inst: Instance) -> set[int]:
     for r, h, a in autumn:
         venue[h, r], venue[a, r] = "H", "A"
     fold = lambda r: r - L if r > L else r  # noqa: E731  wiosna -> jesień
-    dirty = set()
+    side = lambda r: "H" if r <= L else "A"  # noqa: E731  gospodarz wiosną = gość jesienią
+    pairs, hosts = set(), set()
     for p in inst.tv_picks:
         r, pair = fold(p["round"]), frozenset(p["teams"])
-        ok = where.get(pair) == r and (p["home"] is None or venue.get((p["home"], r)) == ("H" if p["round"] <= L else "A"))
-        if not ok:
-            dirty |= {r, where.get(pair, r)}
-    for z in inst.home_forbidden:
-        dirty |= {fold(r) for r in z["rounds"] if venue.get((z["team"], fold(r))) == ("H" if r <= L else "A")}
-    for z in inst.home_required:
-        dirty |= {fold(r) for r in z["rounds"] if venue.get((z["team"], fold(r))) != ("H" if r <= L else "A")}
+        if where.get(pair) != r:
+            pairs |= {r, where.get(pair, r)}
+        elif p["home"] is not None and venue.get((p["home"], r)) != side(p["round"]):
+            hosts.add(r)
     for f in inst.forbidden_match:
-        dirty |= {fold(r) for r in f["rounds"] if where.get(frozenset(f["teams"])) == fold(r)}
+        pairs |= {fold(r) for r in f["rounds"] if where.get(frozenset(f["teams"])) == fold(r)}
+    occ = (0, L) if inst.legs == 2 else (0,)
+    for sm in inst.separated_matches:
+        r1, r2 = (where.get(frozenset(m)) for m in sm["matches"])
+        if r1 and r2 and any(abs((r1 + o1) - (r2 + o2)) < sm["min_gap"] for o1 in occ for o2 in occ):
+            pairs |= {r1, r2}
+    for z in inst.home_forbidden:
+        hosts |= {fold(r) for r in z["rounds"] if venue.get((z["team"], fold(r))) == side(r)}
+    for z in inst.home_required:
+        hosts |= {fold(r) for r in z["rounds"] if venue.get((z["team"], fold(r))) != side(r)}
     for sp in inst.security_pairs:
         a, b = sp["teams"]
-        dirty |= {r for r in range(1, L + 1) if venue.get((a, r)) == venue.get((b, r)) == "H"}
+        for v in ("H", "A") if inst.legs == 2 else ("H",):
+            hosts |= {r for r in range(1, L + 1) if venue.get((a, r)) == venue.get((b, r)) == v}
     for g in inst.security_groups:
-        dirty |= {r for r in range(1, L + 1) if sum(venue.get((t, r)) == "H" for t in g["teams"]) > g["max_home"]}
-    return {r for r in dirty if r > P}
+        for v in ("H", "A") if inst.legs == 2 else ("H",):
+            hosts |= {r for r in range(1, L + 1)
+                      if sum(venue.get((t, r)) == v for t in g["teams"]) > g["max_home"]}
+    k = inst.max_streak
+    for t in inst.teams:
+        seq = [venue.get((t, r)) for r in range(1, L + 1)]
+        if inst.legs == 2:
+            seq += [{"H": "A", "A": "H"}.get(v) for v in seq]
+        for r0 in range(len(seq) - k):
+            win = seq[r0:r0 + k + 1]
+            if win[0] is not None and len(set(win)) == 1:
+                hosts |= {fold(r) for r in range(r0 + 1, r0 + k + 2)}
+    return {r for r in pairs if r > P}, {r for r in hosts if r > P}
 
 
-def _local_repair(inst: Instance, inc: Incumbent, deadline: float, workers: int):
-    """K23: naprawa w małym sąsiedztwie. Kolejki spoza sąsiedztwa zostają jak w poprzednim
-    terminarzu; sąsiedztwo rośnie (±0, ±1, ±2, ±4 kolejki wokół problemów), dopóki starcza czasu.
-    Mały model rozwiązuje się szybko i z natury zmienia mało meczów. Zwraca najlepszy
-    terminarz jesienny [(kolejka 0-based, gospodarz, gość)] w indeksach albo None."""
-    L, P = inst.rounds_per_leg, inst.played_rounds
-    dirty = _dirty_rounds(inst)
-    if not dirty:
-        return None
-    best = None
-    for spread in (0, 1, 2, 4):
-        left = deadline - time.monotonic()
-        if left < 1.0:
-            break
-        free = {r for d in dirty for r in range(d - spread, d + spread + 1) if P < r <= L}
-        lm = build(inst)
-        _objective(lm)
-        _hint(lm, best)
-        idx = lm.idx
-        for r, h, a in inst.previous:
-            if P < r <= L and r not in free:
-                lm.m.Add(lm.x[idx[h], idx[a], r - 1] == 1)
+class _Repair:
+    """K23: naprawa lokalna (przeszukiwanie dużego sąsiedztwa na własnych zasadach).
+
+    Sąsiedztwo to zbiór „wolnych” kolejek. Poza nim pary zostają takie jak w poprzednim
+    terminarzu, ale gospodarza wolno zamienić w każdej nierozegranej kolejce – to jedna zmiana
+    i często wystarcza na zamknięty stadion albo za długą serię. Taki model z kilkoma wolnymi
+    kolejkami CP-SAT rozwiązuje do końca w ułamku sekundy (jeden wątek z silną relaksacją
+    liniową), więc w limicie czasu mieści się kilkadziesiąt sąsiedztw; każdy wątek bada inne."""
+
+    def __init__(self, inst: Instance, inc: Incumbent):
+        self.inst, self.inc = inst, inc
+        self.lm = build(inst)
+        _objective(self.lm)
+        self.changes = _changes(self.lm)
+        idx = self.lm.idx
+        self.L, self.P = inst.rounds_per_leg, inst.played_rounds
+        self.prev = {(r - 1, idx[h], idx[a]) for r, h, a in inst.previous if r <= self.L}
+        self.old_pairs = {(r, frozenset((i, j))) for r, i, j in self.prev}
+        self.must, self.hosts = _dirty_rounds(inst)
+        self.rounds = list(range(self.P + 1, self.L + 1))
+        self.lock = threading.Lock()
+        self.best = None      # najlepszy terminarz jesienny {(kolejka 0-based, gospodarz, gość)}
+        self.cost = None      # liczba zmian w najlepszym
+        self.core = set(self.must)  # kolejki, które muszą być wolne: naruszenia + już zmienione pary
+        self.closed = set()   # zbiory wolnych kolejek zbadane do końca: nic lepszego tam nie ma
+        self.proven = False   # zbadany do końca zbiór wszystkich kolejek: wynik jest optymalny
+        self.tries = 0
+
+    def attempt(self, free: set[int], limit: float):
+        """Najlepszy terminarz z wolnymi kolejkami `free` (1-based), lepszy od dotychczasowego.
+        Zwraca True (poprawa), False (dowód, że w tym sąsiedztwie nie ma lepszego) albo None (brak czasu)."""
+        key = frozenset(free)
+        with self.lock:
+            if key in self.closed:
+                return False
+            cost = self.cost
+            self.tries += 1
+        lm, x = self.lm, self.lm.x
+        m = lm.m.Clone()
+        for r, i, j in self.prev:
+            if r >= self.P and r + 1 not in free:
+                m.Add(x[i, j, r] + x[j, i, r] == 1)
+        for r, i, j in self.best or self.prev:
+            m.AddHint(x[i, j, r], 1)
+        if cost is not None:
+            m.Add(self.changes <= cost - 1)
         s = cp_model.CpSolver()
-        s.parameters.num_workers = workers
-        s.parameters.max_time_in_seconds = max(0.2, min(left * 0.25, 4.0))
-        cb = _Saver(lm, inc)
-        st = s.Solve(lm.m, cb)
-        inc.flush()
-        if cb.found:
-            best = [(r, i, j) for (i, j, r), v in lm.x.items() if s.Value(v)]
-        if st == cp_model.OPTIMAL and len(free) >= L - P:
-            break
-    return best
+        s.parameters.num_workers = 1
+        s.parameters.linearization_level = 2
+        s.parameters.cp_model_probing_level = 0
+        s.parameters.max_time_in_seconds = max(0.05, limit)
+        st = s.Solve(m)
+        found = st in (cp_model.OPTIMAL, cp_model.FEASIBLE)
+        with self.lock:
+            if st in (cp_model.OPTIMAL, cp_model.INFEASIBLE):
+                self.closed.add(key)
+                self.proven |= key >= set(self.rounds)
+            if found:
+                value = int(s.Value(self.changes))
+                if self.cost is None or value < self.cost:
+                    self.cost = value
+                    self.proven |= value == 0
+                    self.best = {(r, i, j) for (i, j, r), v in x.items() if s.Value(v)}
+                    moved = {r + 1 for r, i, j in self.best if (r, frozenset((i, j))) not in self.old_pairs}
+                    self.core = self.must | moved
+                    self.inc.offer(lm.schedule(s.Value))
+                    _log(f"naprawa: wolne kolejki {sorted(free)} -> zmian {value}")
+                    return True
+        return False if st in (cp_model.OPTIMAL, cp_model.INFEASIBLE) else None
+
+    def search(self, deadline: float, give_up: float, seed: int) -> None:
+        """Pętla jednego wątku: rdzeń + k losowych kolejek; k rośnie, gdy sąsiedztwa rozwiązują się
+        do końca, i maleje, gdy brakuje na nie czasu."""
+        rnd = random.Random(seed)
+        k, misses = 1, 0
+        while not self.proven:
+            left = deadline - time.monotonic()
+            if left < 0.2 or (self.best is None and time.monotonic() > give_up):
+                return
+            with self.lock:
+                core = set(self.core)
+            rest = [r for r in self.rounds if r not in core]
+            k = max(0, min(k, len(rest)))
+            fresh = None
+            for _ in range(20):
+                cand = core | set(rnd.sample(rest, k))
+                if frozenset(cand) not in self.closed:
+                    fresh = cand
+                    break
+            if fresh is None:           # wszystko tej wielkości zbadane: większe sąsiedztwo
+                if k >= len(rest):
+                    return
+                k += 1
+                continue
+            t0 = time.monotonic()
+            res = self.attempt(fresh, min(left, 2.0))
+            if res is None:
+                k, misses = max(1, k - 1), 0
+            elif res is False:
+                misses += 1
+                if self.best is None:       # nawet poprawnego terminarza brak: szybko poszerzamy
+                    k = max(1, 2 * k)
+                elif time.monotonic() - t0 < 0.6 and misses >= 2:
+                    k, misses = k + 1, 0
+
+
+def _local_repair(inst: Instance, inc: Incumbent, deadline: float, give_up: float, workers: int):
+    """K23: szuka terminarza najbliższego poprzedniemu, uwalniając po kilka kolejek (patrz `_Repair`).
+    Liczy do `deadline`; jeśli do chwili `give_up` nie ma żadnego terminarza, oddaje sprawę pełnemu
+    modelowi (możliwa sprzeczność). Zwraca najlepszy terminarz jesienny [(kolejka 0-based, gospodarz,
+    gość)] w indeksach albo None oraz informację, czy dowiedziono, że lepszego nie ma."""
+    rep = _Repair(inst, inc)
+    rep.attempt(rep.must, min(3.0, deadline - time.monotonic()))
+    threads = [threading.Thread(target=rep.search, args=(deadline, give_up, k), daemon=True)
+               for k in range(max(1, min(workers, 8)))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    inc.flush()
+    _log(f"naprawa: {rep.tries} sąsiedztw, zmian {rep.cost}" + (" (optymalnie)" if rep.proven else ""))
+    return (sorted(rep.best) if rep.best is not None else None), rep.proven
 
 
 def _log(msg: str) -> None:
@@ -250,7 +371,14 @@ def solve(inst: Instance, writer: Writer, deadline: float, workers: int = 8) -> 
 def _solve(inst: Instance, writer: Writer, deadline: float, workers: int, soft, inc: Incumbent) -> str:
     seed = None
     if inst.in_season:
-        seed = _local_repair(inst, inc, time.monotonic() + 0.5 * (deadline - time.monotonic()), workers)
+        # Naprawa lokalna dostaje cały czas; pełny model liczy dalej tylko wtedy, gdy naprawa nic
+        # nie znalazła (wtedy trzeba rozstrzygnąć sprzeczność) albo gdy są jeszcze warunki miękkie.
+        now = time.monotonic()
+        more = bool(soft) or inc.want_breaks     # pełny model ma jeszcze co poprawiać
+        seed, proven = _local_repair(inst, inc, now + (0.5 if more else 1.0) * (deadline - now),
+                                     now + 0.35 * (deadline - now), workers)
+        if seed is not None and not more and (proven or deadline - time.monotonic() < 1.0):
+            return "FEASIBLE"
     else:
         budget = min(3.0, 0.15 * (deadline - time.monotonic()))
         seed = pattern_schedule(inst, time.monotonic() + budget, workers=min(2, workers))

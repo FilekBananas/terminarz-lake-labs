@@ -40,6 +40,10 @@ dom–wyjazd, eksport CSV): zob. [`app/README.md`](app/README.md).
    nieparzysta: pauza to mecz z drużyną-widmem, więc to zwykły system kołowy N+1 drużyn.
    Cel: najmniej przerw (K3, K5, L5) albo najmniej zmienionych meczów (K23). Podpowiedzią
    jest wynik kroku 1 albo poprzedni terminarz.
+   Zmiana w trakcie sezonu (K23) zaczyna od naprawy lokalnej (`engine._Repair`): pary zostają
+   jak w poprzednim terminarzu poza kilkoma „wolnymi” kolejkami, gospodarza wolno zamienić
+   wszędzie. Takie małe modele rozwiązują się do końca w ułamku sekundy, więc każdy wątek bada
+   kolejne zbiory kolejek (coraz większe), aż do limitu czasu albo dowodu optymalności.
 3. **Zapis „w locie”** (`solver/output.py`, `solver/engine.py`). Każdy lepszy terminarz
    zapisujemy atomowo (plik tymczasowy + zmiana nazwy). Po upływie limitu w pliku jest najlepszy wynik.
 4. **Sprzeczność** (`engine.explain_conflict`). Każdy warunek z identyfikatorem ma literał
