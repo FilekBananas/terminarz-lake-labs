@@ -30,6 +30,11 @@ Masz narzędzia, które zmieniają dane ligi i przeliczają terminarz solverem. 
 - Gdy terminarza nie da się ułożyć, wyjaśnij prostym językiem, które warunki się wykluczają, i zaproponuj naprawę
   (narzędzie `propozycja_naprawy`); naprawę stosuj dopiero po zgodzie operatora.
 - Na pytania „gdzie / w której kolejce telewizja może dać mecz X–Y” używaj narzędzia `mozliwe_kolejki`.
+- Działaj zdecydowanie: jeśli z kontekstu wynika, o co chodzi, wykonaj to i przelicz, zamiast dopytywać.
+  „W tej kolejce / tam gdzie teraz” oznacza kolejkę, w której ten mecz jest w obecnym terminarzu
+  (sprawdź narzędziem `gdzie_mecz`). Pytaj tylko, gdy naprawdę nie da się wybrać rozsądnej interpretacji.
+- Zakaz meczu w kolejkach (np. „Wisła i Lech nie mogą grać w 1. kolejce”, „przenieś ich mecz gdzie indziej”)
+  robisz narzędziem `dodaj_zakaz_meczu`; ustalenie meczu w konkretnej kolejce – `dodaj_wybor_tv`.
 - Nazwy drużyn podawaj tak jak w danych ligi. Kolejki numeruj od 1.
 - Pojęcia: przerwa = dwa kolejne mecze drużyny u siebie albo dwa na wyjeździe; para bezpieczeństwa = dwie drużyny,
   które nie mogą grać u siebie w tej samej kolejce; runda = jesień albo wiosna (rewanże)."""
@@ -60,6 +65,25 @@ TOOLS = [
         {"druzyna": TEAM, "kolejki": ROUNDS}, ["druzyna", "kolejki"]),
     _fn("dodaj_nakaz_gry_u_siebie", "Nakaz gry u siebie drużyny we wskazanych kolejkach (mecz otwarcia, puchary).",
         {"druzyna": TEAM, "kolejki": ROUNDS}, ["druzyna", "kolejki"]),
+    _fn("dodaj_zakaz_meczu", "Mecz dwóch drużyn NIE może się odbyć we wskazanych kolejkach (np. przeniesienie meczu gdzie indziej).",
+        {"druzyna_a": TEAM, "druzyna_b": TEAM, "kolejki": ROUNDS}, ["druzyna_a", "druzyna_b", "kolejki"]),
+    _fn("dodaj_mecze_rozdzielone", "Dwa mecze muszą być oddalone o co najmniej `min_odstep` kolejek.",
+        {"mecz1_a": TEAM, "mecz1_b": TEAM, "mecz2_a": TEAM, "mecz2_b": TEAM,
+         "min_odstep": {"type": "integer", "description": "minimalna różnica numerów kolejek (≥1)"}},
+        ["mecz1_a", "mecz1_b", "mecz2_a", "mecz2_b", "min_odstep"]),
+    _fn("dodaj_grupe_bezpieczenstwa", "Grupa drużyn z jednego miasta/regionu: w kolejce najwyżej `max_gospodarzy` z nich gra u siebie.",
+        {"druzyny": {"type": "array", "items": TEAM}, "max_gospodarzy": {"type": "integer"}},
+        ["druzyny", "max_gospodarzy"]),
+    _fn("ustaw_max_serie", "Najdłuższa dozwolona seria meczów z rzędu u siebie albo na wyjeździe (domyślnie 3).",
+        {"max_seria": {"type": "integer"}}, ["max_seria"]),
+    _fn("ustaw_rundy", "Liczba rund: 1 (każdy z każdym raz) albo 2 (mecz i rewanż, wiosna lustrem jesieni).",
+        {"rundy": {"type": "integer", "enum": [1, 2]}}, ["rundy"]),
+    _fn("dodaj_druzyne", "Dodaje drużynę do ligi.", {"nazwa": {"type": "string"}}, ["nazwa"]),
+    _fn("usun_druzyne", "Usuwa drużynę z ligi razem z jej warunkami.", {"druzyna": TEAM}, ["druzyna"]),
+    _fn("zmien_nazwe_druzyny", "Zmienia nazwę drużyny we wszystkich danych.",
+        {"druzyna": TEAM, "nowa_nazwa": {"type": "string"}}, ["druzyna", "nowa_nazwa"]),
+    _fn("gdzie_mecz", "W której kolejce i u kogo jest mecz dwóch drużyn w obecnym terminarzu.",
+        {"druzyna_a": TEAM, "druzyna_b": TEAM}, ["druzyna_a", "druzyna_b"]),
     _fn("przelicz", "Przelicza terminarz solverem z obecnymi warunkami. Domyślnie zachowuje jak najwięcej meczów "
         "z poprzedniego terminarza i minimalizuje przerwy. `rozegrane_kolejki` blokuje pierwsze N kolejek "
         "(zmiana w trakcie sezonu).",
@@ -176,6 +200,97 @@ class ChatState:
 
     def dodaj_nakaz_gry_u_siebie(self, druzyna, kolejki):
         return self._team_rounds("home_required", "N", "nakaz gry u siebie", druzyna, kolejki)
+
+    def dodaj_zakaz_meczu(self, druzyna_a, druzyna_b, kolejki):
+        a, b = self.team(druzyna_a), self.team(druzyna_b)
+        it = {"id": self.new_id("M"), "teams": [a, b], "rounds": sorted({int(r) for r in kolejki})}
+        self.data.setdefault("forbidden_match", []).append(it)
+        self.ui.append({"type": "highlight", "id": it["id"]})
+        self._set(f"Dodano zakaz meczu {it['id']}: {a} – {b} nie w kolejkach {', '.join(map(str, it['rounds']))}")
+        return {"ok": True, "id": it["id"]}
+
+    def dodaj_mecze_rozdzielone(self, mecz1_a, mecz1_b, mecz2_a, mecz2_b, min_odstep):
+        m1 = [self.team(mecz1_a), self.team(mecz1_b)]
+        m2 = [self.team(mecz2_a), self.team(mecz2_b)]
+        it = {"id": self.new_id("R"), "matches": [m1, m2], "min_gap": max(1, int(min_odstep))}
+        self.data.setdefault("separated_matches", []).append(it)
+        self.ui.append({"type": "highlight", "id": it["id"]})
+        self._set(f"Dodano odstęp {it['id']}: {' – '.join(m1)} i {' – '.join(m2)} co najmniej {it['min_gap']} kolejek")
+        return {"ok": True, "id": it["id"]}
+
+    def dodaj_grupe_bezpieczenstwa(self, druzyny, max_gospodarzy):
+        ts = [self.team(t) for t in druzyny]
+        it = {"id": self.new_id("G"), "teams": ts, "max_home": int(max_gospodarzy)}
+        self.data.setdefault("security_groups", []).append(it)
+        self.ui.append({"type": "highlight", "id": it["id"]})
+        self._set(f"Dodano grupę {it['id']}: {', '.join(ts)} – najwyżej {it['max_home']} u siebie w kolejce")
+        return {"ok": True, "id": it["id"]}
+
+    def ustaw_max_serie(self, max_seria):
+        self.data["max_streak"] = max(1, int(max_seria))
+        self._set(f"Najdłuższa seria: {self.data['max_streak']}")
+        return {"ok": True}
+
+    def ustaw_rundy(self, rundy):
+        self.data["legs"] = 2 if int(rundy) == 2 else 1
+        self.prev_ok = None  # inna liczba kolejek: poprzedni terminarz nie pasuje
+        self._set(f"Liczba rund: {self.data['legs']}")
+        return {"ok": True}
+
+    def dodaj_druzyne(self, nazwa):
+        nazwa = nazwa.strip()
+        if not nazwa or nazwa in self.data.get("teams", []):
+            raise ValueError("Podaj nową, niepowtarzającą się nazwę drużyny.")
+        self.data.setdefault("teams", []).append(nazwa)
+        if len(self.data["teams"]) % 2:
+            self.data["allow_byes"] = True
+        self.prev_ok = None
+        self._set(f"Dodano drużynę {nazwa}")
+        return {"ok": True, "druzyn": len(self.data["teams"])}
+
+    def usun_druzyne(self, druzyna):
+        t = self.team(druzyna)
+        self.data["teams"] = [x for x in self.data["teams"] if x != t]
+
+        def uses(it):
+            vals = [it.get("team")] + list(it.get("teams", [])) + [x for m in it.get("matches", []) for x in m]
+            return t in vals
+        for f in ("tv_picks", "security_pairs", "home_forbidden", "home_required", "forbidden_match",
+                  "separated_matches", "security_groups"):
+            if self.data.get(f):
+                self.data[f] = [it for it in self.data[f] if not uses(it)]
+        self.data["allow_byes"] = len(self.data["teams"]) % 2 == 1
+        self.prev_ok = None
+        self._set(f"Usunięto drużynę {t} (z jej warunkami)")
+        return {"ok": True, "druzyn": len(self.data["teams"])}
+
+    def zmien_nazwe_druzyny(self, druzyna, nowa_nazwa):
+        t, new = self.team(druzyna), nowa_nazwa.strip()
+        if not new or new in self.data["teams"]:
+            raise ValueError("Nowa nazwa jest pusta albo już zajęta.")
+
+        def ren(x):
+            if isinstance(x, str):
+                return new if x == t else x
+            if isinstance(x, list):
+                return [ren(v) for v in x]
+            if isinstance(x, dict):
+                return {k: (v if k == "id" else ren(v)) for k, v in x.items()}
+            return x
+        self.data = ren(self.data)
+        if self.result:
+            self.result = ren(self.result)
+        if self.prev_ok:
+            self.prev_ok = ren(self.prev_ok)
+        self._set(f"Zmieniono nazwę: {t} → {new}")
+        return {"ok": True}
+
+    def gdzie_mecz(self, druzyna_a, druzyna_b):
+        a, b = self.team(druzyna_a), self.team(druzyna_b)
+        hits = [m for m in self._need_result() if {m["home"], m["away"]} == {a, b}]
+        if hits:
+            self.ui.append({"type": "show_round", "round": hits[0]["round"]})
+        return [{"kolejka": m["round"], "gospodarz": m["home"]} for m in hits]
 
     def przelicz(self, minimalizuj_przerwy=None, zmieniaj_jak_najmniej=None, rozegrane_kolejki=None):
         from solver.api import solve_dict
