@@ -88,6 +88,8 @@ def _objective(lm) -> None:
         terms.append((1000, changes))
     if any(c in BREAK_OBJECTIVES for c in inst.scored):
         terms.append((1, lm.total_breaks()))
+        if os.environ.get("SOLVER_LB") == "1":
+            lm.m.Add(lm.total_breaks() >= breaks_lower_bound(inst))
         if os.environ.get("SOLVER_PARITY") == "1" and not inst.has_byes:
             # W każdej kolejce gospodarzy jest N/2, więc przerw „dom-dom” jest tyle samo co
             # „wyjazd-wyjazd”: liczba przerw między dwiema kolejkami jest parzysta.
@@ -249,6 +251,8 @@ def solve(inst: Instance, writer: Writer, deadline: float, workers: int = 8) -> 
         solver.parameters.num_workers = workers
         if os.environ.get("SOLVER_INTERLEAVE") == "1":
             solver.parameters.interleave_search = True
+        if os.environ.get("SOLVER_LINEARIZATION"):
+            solver.parameters.linearization_level = int(os.environ["SOLVER_LINEARIZATION"])
         cb = _Saver(lm, inc)
         status = solver.Solve(lm.m, cb)
         inc.flush()

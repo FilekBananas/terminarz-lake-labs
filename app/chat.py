@@ -1,9 +1,8 @@
 """Asystent operatora: rozmowa po polsku, model językowy wywołuje funkcje aplikacji (narzędzia).
 
-Model działa w chmurze przez API zgodne z OpenAI (Chat Completions z narzędziami):
+Model działa w chmurze przez OpenAI Responses API z narzędziami (function calling):
   OPENAI_API_KEY albo plik .openai_key w katalogu repozytorium,
-  OPENAI_MODEL (domyślnie gpt-6.3-astra), OPENAI_BASE_URL (domyślnie https://api.openai.com/v1).
-Ten sam kod działa z innym dostawcą zgodnym z API OpenAI – wystarczy zmienić adres i model.
+  OPENAI_MODEL (domyślnie gpt-6.1-terra; na pokaz np. gpt-6.3-astra), OPENAI_BASE_URL.
 
 Stan rozmowy (dane ligi i ostatni wynik) trzyma przeglądarka i przesyła go przy każdym pytaniu;
 serwer zwraca odpowiedź, zmienione dane, nowy wynik i listę wykonanych akcji.
@@ -18,7 +17,8 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MODEL = os.environ.get("OPENAI_MODEL", "gpt-6.3-astra")
+MODEL = os.environ.get("OPENAI_MODEL", "gpt-6.1-terra")
+ALLOWED_MODELS = {"gpt-6.1-terra", "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6-astra", "gpt-6.2-sol", "gpt-5.5"}
 BASE_URL = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
 MAX_TOOL_ROUNDS = 8
 
@@ -212,6 +212,7 @@ class ChatState:
     def propozycja_naprawy(self):
         from solver.api import repair_dict
         r = repair_dict(self.data, time_limit=float(self.settings.get("time_limit", 10)), workers=8)
+        self.ui.append({"type": "open_tab", "tab": "report"})
         return {"status": r["status"], "usun": r.get("remove_details"), "najmniejsza": r.get("optimal"),
                 "powod": r.get("reason")}
 
@@ -266,15 +267,21 @@ class ChatError(RuntimeError):
     pass
 
 
-def _complete(messages: list[dict]) -> dict:
+TOOLS_RESPONSES = [{"type": "function", **t["function"]} for t in TOOLS]
+
+
+def _create(model: str, items: list[dict], previous_id: str | None) -> dict:
+    """Jedno wywołanie Responses API; przy kontynuacji przekazujemy tylko wyniki narzędzi."""
     key = _api_key()
     if not key:
         raise ChatError("Brak klucza OpenAI: ustaw OPENAI_API_KEY albo zapisz klucz w pliku .openai_key.")
-    body = json.dumps({"model": MODEL, "messages": messages, "tools": TOOLS}).encode()
-    req = urllib.request.Request(f"{BASE_URL}/chat/completions", data=body,
+    body = {"model": model, "instructions": SYSTEM, "input": items, "tools": TOOLS_RESPONSES}
+    if previous_id:
+        body["previous_response_id"] = previous_id
+    req = urllib.request.Request(f"{BASE_URL}/responses", data=json.dumps(body).encode(),
                                  headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=120) as r:
+        with urllib.request.urlopen(req, timeout=180) as r:
             return json.load(r)
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")
@@ -282,40 +289,52 @@ def _complete(messages: list[dict]) -> dict:
             raise ChatError("Brak środków na koncie OpenAI – doładuj saldo w panelu Billing.") from None
         if e.code == 401:
             raise ChatError("Klucz OpenAI jest nieprawidłowy.") from None
-        raise ChatError(f"Błąd API modelu ({e.code}).") from None
+        try:
+            msg = json.loads(detail)["error"]["message"]
+        except (ValueError, KeyError, TypeError):
+            msg = detail[:200]
+        raise ChatError(f"Błąd API modelu ({e.code}): {msg}") from None
     except (urllib.error.URLError, TimeoutError) as e:
         raise ChatError(f"Brak połączenia z modelem: {e}") from None
+
+
+def _text(resp: dict) -> str:
+    out = []
+    for item in resp.get("output", []):
+        if item.get("type") == "message":
+            out += [c.get("text", "") for c in item.get("content", []) if c.get("type") == "output_text"]
+    return "\n".join(t for t in out if t).strip()
 
 
 def chat(history: list[dict], data: dict, result: dict | None, settings: dict | None = None) -> dict:
     """history: [{"role": "user"|"assistant", "content": str}, ...] – ostatnia wiadomość to pytanie operatora."""
     state = ChatState(data, result, settings or {})
-    messages = [{"role": "system", "content": SYSTEM}]
-    messages += [{"role": m["role"], "content": str(m.get("content", ""))} for m in history
-                 if m.get("role") in ("user", "assistant")][-20:]
+    model = (settings or {}).get("model") if (settings or {}).get("model") in ALLOWED_MODELS else MODEL
+    items = [{"role": m["role"], "content": str(m.get("content", ""))} for m in history
+             if m.get("role") in ("user", "assistant") and m.get("content")][-20:]
+    names = {t["function"]["name"] for t in TOOLS}
+    resp = _create(model, items, None)
     reply = ""
     for _ in range(MAX_TOOL_ROUNDS):
-        resp = _complete(messages)
-        msg = resp["choices"][0]["message"]
-        calls = msg.get("tool_calls") or []
-        messages.append({k: v for k, v in msg.items() if k in ("role", "content", "tool_calls")})
+        calls = [o for o in resp.get("output", []) if o.get("type") == "function_call"]
         if not calls:
-            reply = msg.get("content") or ""
+            reply = _text(resp)
             break
+        outputs = []
         for call in calls:
-            name = call["function"]["name"]
+            name = call.get("name")
             try:
-                args = json.loads(call["function"].get("arguments") or "{}")
-                fn = getattr(state, name) if name in {t["function"]["name"] for t in TOOLS} else None
-                if fn is None:
+                args = json.loads(call.get("arguments") or "{}")
+                if name not in names:
                     raise ValueError(f"nieznane narzędzie {name}")
-                out = fn(**args)
+                out = getattr(state, name)(**args)
             except Exception as e:  # błąd narzędzia wraca do modelu jako treść, model może poprawić wywołanie
                 out = {"blad": str(e)}
-            messages.append({"role": "tool", "tool_call_id": call["id"],
-                             "content": json.dumps(out, ensure_ascii=False, default=str)[:12000]})
+            outputs.append({"type": "function_call_output", "call_id": call["call_id"],
+                            "output": json.dumps(out, ensure_ascii=False, default=str)[:12000]})
+        resp = _create(model, outputs, resp.get("id"))
     else:
         reply = "Przerwałem po zbyt wielu krokach – spróbuj zadać pytanie prościej."
     return {"reply": reply, "actions": state.actions, "ui": state.ui,
             "data": state.data if state.changed_data else None,
-            "result": state.result if state.new_result else None, "model": MODEL}
+            "result": state.result if state.new_result else None, "model": model}
