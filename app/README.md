@@ -31,6 +31,10 @@ Opcje: `--host` (domyślnie `127.0.0.1`), `--port` (domyślnie `8080`), `--worke
 | `POST /api/solve` | dane testu w formacie z karty zadania (opcjonalnie z kluczami `time_limit` w sekundach i `minimize_breaks`) albo koperta `{"data": {...}, "time_limit": 10, "minimize_breaks": true}` |
 | `POST /api/repair` | propozycja naprawy sprzeczności (K21), treść jak w `/api/solve`; wynik `REPAIRED` (`remove`, `remove_details`, `optimal`, `matches`, `home_away`) albo `NO_REPAIR` / `UNKNOWN` z `reason` |
 | `POST /api/tv-slots` | `{"data": {...}, "teams": [A, B], "time_limit": 10}`; dla każdej kolejki i gospodarza: czy po dodaniu takiego wyboru telewizji terminarz nadal istnieje (`true` / `false` / `null`) |
+| `POST /api/referees` | `{"data", "matches"}` → obsada sędziów: `summary`, `total_km`, `baseline_km`, `saving_pct`, `matches` (sędzia i km przy każdym meczu), `referees`, `coords` |
+| `POST /api/attractiveness` | `{"data", "matches"?}` → przewidywane hity: `summary`, `top` (z rozbiciem na czynniki), `rounds`, `clash_rounds`, `no_hit_rounds` |
+| `POST /api/withdraw` | `{"data", "matches", "withdrawn", "played_rounds"}` → reszta sezonu po wycofaniu drużyn: `summary`, `changes`, `cancelled`, `pauses_before`, `pauses_after`, `matches` |
+| `GET /api/cities` | znane miasta ze współrzędnymi (lista wyboru w zakładce Sędziowie) |
 | `POST /api/chat` | asystent: `{"messages": [...], "data": {...}, "result": {...} albo null, "settings": {"time_limit", "minimize_breaks", "keep_changes"}}` → `{"reply", "actions", "data", "result", "ui", "model"}` albo `error` (szczegóły w sekcji „Asystent”) |
 
 Odpowiedź `POST /api/solve` to wynik solvera (`status`, `matches`, `penalties`, `home_away`,
@@ -109,6 +113,15 @@ sekcjach, oknach i menu.
     `in_season` (obecny terminarz jako `previous_schedule`), a solver zmienia jak najmniej meczów.
     Rozegrane kolejki są zablokowane. Przy dwóch rundach wiosna pozostaje lustrem jesieni, więc
     lustra rozegranych kolejek też są ustalone; okno proponuje tylko kolejki, które mogą się zmienić.
+
+## Dodatki z rozmowy z PZPN
+
+- **Sędziowie** (zakładka z ikoną gwizdka): zdanie o tym, co zrobiła obsada, cztery kafelki (łączny dojazd,
+  oszczędność względem obsady po kolei, średnio na mecz, rozpiętość obciążenia), mapa Polski z trasami
+  sędziów w wybranej kolejce, tabela kolejki i edytowalna kadra (pole `referees` w danych, zachowywane przy eksporcie).
+- **Atrakcyjność**: przewidywany hit każdej kolejki z rozbiciem na czynniki (marka, derby, rywalizacja, forma,
+  tabela), kolejki z kilkoma hitami naraz i kolejki bez hitu; przycisk „Rozłóż hity po kolejkach” z kosztem w przerwach.
+- **Wycofanie drużyny** (menu „Więcej”): wybór drużyn i kolejki, podgląd odwołanych i przesuniętych meczów, „Zastosuj”.
 
 ## Asystent
 
