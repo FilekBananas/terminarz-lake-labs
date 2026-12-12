@@ -155,6 +155,10 @@ walidator jury; błędne przypadki trafiają do `fuzz_failures/` (dane, wynik, o
 | Generatywne (własności) | `tests/test_properties.py` | błąd lustra wiosny daje terminarz z powtórzonym meczem (ziarna 0–24) |
 | Wydajność | `tests/test_performance.py` | spadek jakości (więcej przerw) albo przekroczenie limitu czasu względem `tests/perf_baseline.json` |
 
+Tester losowy bez nadzoru: `tools/fuzz_service.sh start` uruchamia odłączony proces, który w pętli
+sprawdza losowe ligi walidatorem jury. Log trafia do `fuzz_continuous.log`, błędne przypadki do `fuzz_failures/`,
+a przy błędzie pojawia się powiadomienie macOS. Pozostałe polecenia: `status` i `stop`; plik `FUZZ_STOP` wstrzymuje testy.
+
 ## Sprawdzanie w API jury
 
 ```bash

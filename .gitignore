@@ -17,3 +17,7 @@ ab_*.txt
 exp_*.txt
 bench*.txt
 quality_audit.txt
+fuzz_seed.txt
+fuzz_service.log
+FUZZ_STOP
+fuzz_service.pid
