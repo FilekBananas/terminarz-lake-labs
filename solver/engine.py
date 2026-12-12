@@ -101,10 +101,10 @@ def _objective(lm) -> None:
 def _hint(lm, seed) -> None:
     """Podpowiedź: rozwiązanie z konstrukcji, poprzedni terminarz (K23) albo tablica Bergera."""
     inst, idx = lm.inst, lm.idx
-    if inst.in_season:
-        on = {(idx[h], idx[a], r - 1) for r, h, a in inst.previous}
-    elif seed is not None:
+    if seed is not None:
         on = {(i, j, r) for r, i, j in seed}
+    elif inst.in_season:
+        on = {(idx[h], idx[a], r - 1) for r, h, a in inst.previous if r <= lm.L}
     else:
         add_hint(lm)
         return
@@ -125,12 +125,78 @@ def _season(inst: Instance, autumn) -> list[tuple[int, str, str]]:
     return sorted(out)
 
 
+def _dirty_rounds(inst: Instance) -> set[int]:
+    """K23: kolejki jesienne (1-based, nierozegrane), w których poprzedni terminarz łamie nowe warunki."""
+    L, P = inst.rounds_per_leg, inst.played_rounds
+    autumn = [(r, h, a) for r, h, a in inst.previous if r <= L]
+    where = {frozenset((h, a)): r for r, h, a in autumn}
+    venue = {}
+    for r, h, a in autumn:
+        venue[h, r], venue[a, r] = "H", "A"
+    fold = lambda r: r - L if r > L else r  # noqa: E731  wiosna -> jesień
+    dirty = set()
+    for p in inst.tv_picks:
+        r, pair = fold(p["round"]), frozenset(p["teams"])
+        ok = where.get(pair) == r and (p["home"] is None or venue.get((p["home"], r)) == ("H" if p["round"] <= L else "A"))
+        if not ok:
+            dirty |= {r, where.get(pair, r)}
+    for z in inst.home_forbidden:
+        dirty |= {fold(r) for r in z["rounds"] if venue.get((z["team"], fold(r))) == ("H" if r <= L else "A")}
+    for z in inst.home_required:
+        dirty |= {fold(r) for r in z["rounds"] if venue.get((z["team"], fold(r))) != ("H" if r <= L else "A")}
+    for f in inst.forbidden_match:
+        dirty |= {fold(r) for r in f["rounds"] if where.get(frozenset(f["teams"])) == fold(r)}
+    for sp in inst.security_pairs:
+        a, b = sp["teams"]
+        dirty |= {r for r in range(1, L + 1) if venue.get((a, r)) == venue.get((b, r)) == "H"}
+    for g in inst.security_groups:
+        dirty |= {r for r in range(1, L + 1) if sum(venue.get((t, r)) == "H" for t in g["teams"]) > g["max_home"]}
+    return {r for r in dirty if r > P}
+
+
+def _local_repair(inst: Instance, inc: Incumbent, deadline: float, workers: int):
+    """K23: naprawa w małym sąsiedztwie. Kolejki spoza sąsiedztwa zostają jak w poprzednim
+    terminarzu; sąsiedztwo rośnie (±0, ±1, ±2, ±4 kolejki wokół problemów), dopóki starcza czasu.
+    Mały model rozwiązuje się szybko i z natury zmienia mało meczów. Zwraca najlepszy
+    terminarz jesienny [(kolejka 0-based, gospodarz, gość)] w indeksach albo None."""
+    L, P = inst.rounds_per_leg, inst.played_rounds
+    dirty = _dirty_rounds(inst)
+    if not dirty:
+        return None
+    best = None
+    for spread in (0, 1, 2, 4):
+        left = deadline - time.monotonic()
+        if left < 1.0:
+            break
+        free = {r for d in dirty for r in range(d - spread, d + spread + 1) if P < r <= L}
+        lm = build(inst)
+        _objective(lm)
+        _hint(lm, best)
+        idx = lm.idx
+        for r, h, a in inst.previous:
+            if P < r <= L and r not in free:
+                lm.m.Add(lm.x[idx[h], idx[a], r - 1] == 1)
+        s = cp_model.CpSolver()
+        s.parameters.num_workers = workers
+        s.parameters.max_time_in_seconds = max(0.2, min(left * 0.25, 4.0))
+        cb = _Saver(lm, inc)
+        st = s.Solve(lm.m, cb)
+        inc.flush()
+        if cb.found:
+            best = [(r, i, j) for (i, j, r), v in lm.x.items() if s.Value(v)]
+        if st == cp_model.OPTIMAL and len(free) >= L - P:
+            break
+    return best
+
+
 def solve(inst: Instance, writer: Writer, deadline: float, workers: int = 8) -> str:
     soft = tuple(c for c in inst.scored if c in SOFT)
     inc = Incumbent(inst, writer, soft)
 
     seed = None
-    if not inst.in_season:
+    if inst.in_season:
+        seed = _local_repair(inst, inc, time.monotonic() + 0.5 * (deadline - time.monotonic()), workers)
+    else:
         budget = min(3.0, 0.15 * (deadline - time.monotonic()))
         seed = pattern_schedule(inst, time.monotonic() + budget, workers=min(2, workers))
         if seed is not None:
