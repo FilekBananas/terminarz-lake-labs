@@ -31,6 +31,7 @@ Opcje: `--host` (domyślnie `127.0.0.1`), `--port` (domyślnie `8080`), `--worke
 | `POST /api/solve` | dane testu w formacie z karty zadania (opcjonalnie z kluczami `time_limit` w sekundach i `minimize_breaks`) albo koperta `{"data": {...}, "time_limit": 10, "minimize_breaks": true}` |
 | `POST /api/repair` | propozycja naprawy sprzeczności (K21), treść jak w `/api/solve`; wynik `REPAIRED` (`remove`, `remove_details`, `optimal`, `matches`, `home_away`) albo `NO_REPAIR` / `UNKNOWN` z `reason` |
 | `POST /api/tv-slots` | `{"data": {...}, "teams": [A, B], "time_limit": 10}`; dla każdej kolejki i gospodarza: czy po dodaniu takiego wyboru telewizji terminarz nadal istnieje (`true` / `false` / `null`) |
+| `POST /api/chat` | asystent: `{"messages": [...], "data": {...}, "result": {...} albo null, "settings": {"time_limit", "minimize_breaks", "keep_changes"}}` → `{"reply", "actions", "data", "result", "ui", "model"}` albo `error` (szczegóły w sekcji „Asystent”) |
 
 Odpowiedź `POST /api/solve` to wynik solvera (`status`, `matches`, `penalties`, `home_away`,
 `conflict`, `conflict_details`, `elapsed_seconds`) uzupełniony o `time_limit`, a przy
@@ -43,9 +44,9 @@ Zasada: na pierwszy rzut oka widać ligę, listę wyborów telewizji, przycisk *
 i terminarz. Wyjaśnienia pojęć są w podpowiedziach „?”, rzadziej używane funkcje w zwiniętych
 sekcjach, oknach i menu.
 
-- **Pasek u góry**: tytuł, wybór ligi (testy jawne z pakietu; opis testu w podpowiedzi „?”)
-  i ikona wczytania własnego pliku JSON (plik można też upuścić na okno). Po starcie i po każdej
-  zmianie ligi aplikacja od razu przelicza terminarz.
+- **Pasek u góry**: tytuł, wybór ligi (testy jawne z pakietu; opis testu w podpowiedzi „?”),
+  ikona wczytania własnego pliku JSON (plik można też upuścić na okno) i przycisk
+  **Edytor danych**. Po starcie i po każdej zmianie ligi aplikacja od razu przelicza terminarz.
 - **Panel „Życzenia i ograniczenia”** (po lewej):
   - **Wybory telewizji** jako lista kart tylko do odczytu („kol. 3 · Legia – Wisla · gosp.
     dowolny”). Klik w kartę otwiera edycję, kosz usuwa. **Dodaj wybór TV** otwiera okno z czterema
@@ -87,7 +88,9 @@ sekcjach, oknach i menu.
   gotowy terminarz. Przy poprawnym terminarzu niezależna kontrola każdego warunku z danych
   i reguł ligi (H2, H3, H6, lustro, limit przerw).
 - **Menu „Więcej ▾”** nad wynikiem:
-  - **Eksport**: CSV terminarza (`kolejka;gospodarz;gość`), CSV macierzy dom–wyjazd z liczbą
+  - **Dane ligi (JSON)**: plik wejściowy ze wszystkimi zmianami (z panelu, edytora i asystenta),
+    bez pól pomocniczych aplikacji – poprawne wejście dla `./solve --input plik.json`.
+  - **Eksport wyniku**: CSV terminarza (`kolejka;gospodarz;gość`), CSV macierzy dom–wyjazd z liczbą
     przerw oraz wynik JSON w formacie z karty. CSV ma separator średnik, kodowanie UTF-8 z BOM
     i końce linii CRLF, więc Excel poprawnie pokazuje polskie znaki.
   - **Zmiana w trakcie sezonu…** (K23, jedna albo dwie rundy): liczba rozegranych kolejek,
@@ -95,6 +98,57 @@ sekcjach, oknach i menu.
     `in_season` (obecny terminarz jako `previous_schedule`), a solver zmienia jak najmniej meczów.
     Rozegrane kolejki są zablokowane. Przy dwóch rundach wiosna pozostaje lustrem jesieni, więc
     lustra rozegranych kolejek też są ustalone; okno proponuje tylko kolejki, które mogą się zmienić.
+
+## Edytor danych
+
+Pełnoekranowy edytor pliku testu (przycisk **Edytor danych** w górnym pasku). Pracuje na kopii
+danych; nic się nie zmienia, dopóki nie klikniesz **Zastosuj i przelicz**.
+
+- **Liga**: drużyny (dodaj, zmień nazwę, kolejność, usuń). Zmiana nazwy aktualizuje wszystkie
+  warunki z tą drużyną (także poprzedni terminarz), a usunięcie drużyny usuwa jej warunki po
+  potwierdzeniu z listą identyfikatorów. Liczba rund (1/2), pauzy (`allow_byes`; przy nieparzystej
+  liczbie drużyn edytor pokazuje błąd H1 z przyciskiem „Włącz pauzy”), najdłuższa seria
+  (`max_streak`), limit przerw na drużynę (`max_breaks_per_team`) i oceniane warunki (`scored`)
+  jako pola wyboru z krótkimi opisami.
+- **Warunki**: wybory telewizji, pary i grupy bezpieczeństwa, zakazy i nakazy gry u siebie,
+  mecze zakazane i rozdzielone – każda pozycja jako karta z listami drużyn i kolejkami do
+  zaznaczenia (chipy 1…R). Identyfikatory są nadawane automatycznie, ale można je zmienić
+  (unikalne, bez kodów reguł H1–H6/MIRROR).
+- **Zmiana w trakcie sezonu**: przełącznik trybu, „Użyj ostatniego wyniku jako poprzedniego
+  terminarza”, liczba rozegranych kolejek i nowe wybory telewizji (`new_tv_picks`).
+- **Walidacja na żywo** (jak parser solvera): błędy blokują „Zastosuj”, ostrzeżenia uprzedzają
+  o pewnej sprzeczności (np. drużyna w dwóch parach bezpieczeństwa, za niski limit grupy przy
+  dwóch rundach). Kliknięcie nazwy sekcji przewija do niej.
+- **Akcje**: **Nowa liga…** (kreator: 2–30 drużyn z listą nazw klubów, liczba rund; przy
+  nieparzystej liczbie drużyn pauzy włączone), **Wczytaj plik**, **Pobierz JSON** (nazwa jak
+  test albo `liga.json`), podgląd JSON obok z przyciskiem **Kopiuj**.
+
+## Asystent
+
+Pływający przycisk **Asystent** (prawy dolny róg) otwiera panel rozmowy. Na szerokim ekranie
+treść strony przesuwa się w lewo, więc wynik jest widoczny obok czatu; na telefonie panel zajmuje
+cały ekran. Enter wysyła, Shift+Enter dodaje nową linię, „Wyczyść” kasuje rozmowę (historia jest
+też zapisywana w pamięci przeglądarki).
+
+- Asystent dostaje bieżące dane, ostatni wynik i ustawienia aplikacji. Gdy zmieni dane albo
+  przeliczy terminarz, aplikacja pokazuje to jak zwykłą zmianę: karty TV, chipy par, wynik,
+  raport i porównanie zmian. Wykonane akcje są widoczne jako szare chipy pod odpowiedzią.
+- Polecenia `ui` z odpowiedzi aplikacja wykonuje po kolei: `highlight` (pulsująca obwódka
+  warunku w panelu), `open_tab`, `open_team` (panel „Sezon drużyny”), `show_round` (przewinięcie
+  do kolejki) i `show_slots` (okno „Dodaj wybór TV” z mapą możliwych kolejek z odpowiedzi).
+  Nieznane polecenia są pomijane.
+- Błędy (np. brak środków na koncie, brak klucza) są pokazywane w czerwonym dymku asystenta.
+
+Konfiguracja (po stronie serwera, `app/chat.py`):
+
+| Ustawienie | Znaczenie |
+| --- | --- |
+| `OPENAI_API_KEY` albo plik `.openai_key` w katalogu repozytorium | klucz API (plik jest w `.gitignore`) |
+| `OPENAI_MODEL` | nazwa modelu (domyślnie jak w `app/chat.py`) |
+| `OPENAI_BASE_URL` | adres API zgodnego z OpenAI (domyślnie `https://api.openai.com/v1`) |
+
+Przykład: `OPENAI_MODEL=nazwa-modelu .venv/bin/python -m app.server`. Bez klucza albo bez środków
+na koncie reszta aplikacji działa normalnie, a asystent odpowiada czytelnym komunikatem o błędzie.
 
 ## Scenariusz pokazu (10 minut)
 
@@ -127,7 +181,14 @@ Kolejne kroki zostały sprawdzone na teście `base_01`; pkt 1–4 to punkty ocen
    1–3, nowy wybór telewizji w kolejce 5 Legia – Gornik u Gornika, zamknięcie stadionu Wisły
    w kolejkach 6 i 7. **Przelicz zmianę**: kolejki 1–3 mają kłódkę, solver zmienia tylko kilka
    meczów (w próbie 4 z 28).
-9. **Opcjonalnie.** `L2_01` (16 drużyn, dwie rundy, 30 kolejek): nowy wybór telewizji
+9. **Edytor danych i eksport.** **Edytor danych** → zmień nazwę drużyny albo dodaj warunek (np. grupę
+   bezpieczeństwa), **Pobierz JSON**; potem **Więcej ▾ → Dane ligi (JSON)** zapisuje bieżące dane
+   jako poprawne wejście dla `./solve`. **Nowa liga…** z 9 drużynami włącza pauzy i daje terminarz.
+10. **Asystent (opcjonalnie, wymaga klucza API ze środkami).** **Asystent** → „Dodaj Lech – Legia
+    w 7. kolejce u Lecha i przelicz”: asystent dodaje wybór, przelicza i podświetla zmianę.
+    Przykład z listy „Dodaj Legia – Lech w 5. kolejce u Legii” w `base_01` tworzy sprzeczność
+    (Lech gra wtedy mecz TV2) – dobra okazja, by asystent wyjaśnił raport i zaproponował naprawę.
+11. **Opcjonalnie.** `L2_01` (16 drużyn, dwie rundy, 30 kolejek): nowy wybór telewizji
    i przeliczenie zmieniają kilkanaście z 240 meczów, a lustro zostaje zachowane; zmiana
    w sezonie z rozegranymi kolejkami 1–10 blokuje też ich lustra 16–25. Także `base_04`
    (łamigłówka z wyborami telewizji) albo 7 drużyn w surowych danych JSON (komunikat o błędnych
