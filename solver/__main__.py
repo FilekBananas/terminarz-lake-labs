@@ -72,6 +72,9 @@ def main(argv=None) -> int:
     except (InvalidInput, ValueError, OSError) as e:
         writer.write({"status": "INVALID_INPUT", "reason": str(e)})
         return 0
+    except Exception as e:  # noqa: BLE001  uszkodzone dane (np. lista w miejscu nazwy drużyny)
+        writer.write({"status": "INVALID_INPUT", "reason": f"malformed input: {type(e).__name__}: {e}"})
+        return 0
 
     limit = args.time_limit or default_time_limit(inst)
     writer.write({"status": "UNKNOWN"})  # plik istnieje od początku
@@ -86,7 +89,12 @@ def main(argv=None) -> int:
     workers = args.workers or default_workers(limit)
     print(f"plan: limit {limit:.0f} s, zapas {margin:.1f} s (start {t_ready:.2f} s), wątki {workers}, "
           f"drużyny {inst.n}, rundy {inst.legs}, oceniane {inst.scored}", file=sys.stderr)
-    status = solve(inst, writer, deadline, workers=workers)
+    try:
+        status = solve(inst, writer, deadline, workers=workers)
+    except Exception:  # noqa: BLE001  plik wyniku już istnieje (UNKNOWN albo najlepszy terminarz)
+        import traceback
+        traceback.print_exc()
+        status = "błąd wewnętrzny; zostaje wynik zapisany wcześniej,"
     print(f"{status} in {time.monotonic() - T0:.2f} s", file=sys.stderr)
     return 0
 

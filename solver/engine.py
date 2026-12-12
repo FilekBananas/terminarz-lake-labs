@@ -16,6 +16,7 @@ Bezpieczeństwo wyniku (karta: fałszywa sprzeczność kosztuje punkty):
 from __future__ import annotations
 
 import os
+import threading
 import time
 
 from ortools.sat.python import cp_model
@@ -31,6 +32,8 @@ from .rules import BREAK_OBJECTIVES, SOFT, build
 class Incumbent:
     """Najlepszy dotąd terminarz; do pliku trafia tylko poprawa."""
 
+    WRITE_GAP = 0.2   # najmniejszy odstęp między zapisami pliku [s]
+
     def __init__(self, inst: Instance, writer: Writer, soft: tuple[str, ...]):
         self.inst, self.writer, self.soft = inst, writer, soft
         self.want_breaks = any(c in BREAK_OBJECTIVES for c in inst.scored)
@@ -38,6 +41,8 @@ class Incumbent:
         self.matches = None
         self._pending = False
         self._last_write = 0.0
+        self._lock = threading.RLock()
+        self._timer = None
 
     def quality(self, matches) -> tuple:
         inst = self.inst
@@ -51,17 +56,36 @@ class Incumbent:
 
     def offer(self, matches) -> bool:
         key = self.quality(matches)
-        if self.key is not None and key <= self.key:
-            return False
-        self.key, self.matches, self._pending = key, matches, True
-        now = time.monotonic()
-        if now - self._last_write > 0.2:      # przy szybkich poprawkach nie piszemy co milisekundę
-            self.flush()
+        with self._lock:
+            if self.key is not None and key <= self.key:
+                return False
+            self.key, self.matches, self._pending = key, matches, True
+            wait = self.WRITE_GAP - (time.monotonic() - self._last_write)
+            if wait <= 0:
+                self.flush()
+            elif self._timer is None:
+                # Przy szybkich poprawkach nie piszemy co milisekundę, ale lepszy terminarz nie może
+                # czekać w pamięci do końca liczenia: program bywa zatrzymany limitem czasu,
+                # a liczy się plik, który już istnieje.
+                self._timer = threading.Timer(wait, self._late_flush)
+                self._timer.daemon = True
+                self._timer.start()
         return True
 
+    def _late_flush(self) -> None:
+        with self._lock:
+            self._timer = None
+            self.flush()
+
     def flush(self) -> None:
-        if self._pending:
-            self.writer.write(feasible_result(self.inst, self.matches))
+        with self._lock:
+            if not self._pending:
+                return
+            try:
+                self.writer.write(feasible_result(self.inst, self.matches))
+            except OSError as e:   # chwilowy błąd zapisu nie przerywa liczenia; próba przy kolejnym flush
+                _log(f"zapis wyniku nieudany: {e}")
+                return
             self._pending = False
             self._last_write = time.monotonic()
 
@@ -217,7 +241,13 @@ def _provably_best(inst: Instance, inc: Incumbent, season) -> bool:
 def solve(inst: Instance, writer: Writer, deadline: float, workers: int = 8) -> str:
     soft = tuple(c for c in inst.scored if c in SOFT)
     inc = Incumbent(inst, writer, soft)
+    try:
+        return _solve(inst, writer, deadline, workers, soft, inc)
+    finally:
+        inc.flush()   # także przy wyjątku: najlepszy znaleziony terminarz trafia do pliku
 
+
+def _solve(inst: Instance, writer: Writer, deadline: float, workers: int, soft, inc: Incumbent) -> str:
     seed = None
     if inst.in_season:
         seed = _local_repair(inst, inc, time.monotonic() + 0.5 * (deadline - time.monotonic()), workers)
@@ -241,20 +271,31 @@ def solve(inst: Instance, writer: Writer, deadline: float, workers: int = 8) -> 
 
     phases = [soft, ()] if soft else [()]
     for k, s in enumerate(phases):
-        left = deadline - time.monotonic()
-        share = 0.5 if (k == 0 and len(phases) > 1) else 1.0
         lm = build(inst, soft=s)
         _objective(lm)
         _hint(lm, seed)
         solver = cp_model.CpSolver()
-        solver.parameters.max_time_in_seconds = max(0.05, left * share)
+        left = deadline - time.monotonic()
+        solver.parameters.max_time_in_seconds = max(0.05, left)
         solver.parameters.num_workers = workers
         if os.environ.get("SOLVER_INTERLEAVE") == "1":
             solver.parameters.interleave_search = True
         if os.environ.get("SOLVER_LINEARIZATION"):
             solver.parameters.linearization_level = int(os.environ["SOLVER_LINEARIZATION"])
         cb = _Saver(lm, inc)
-        status = solver.Solve(lm.m, cb)
+        guard = None
+        if k == 0 and len(phases) > 1:
+            # Faza z warunkami miękkimi: jeśli do połowy czasu nie ma w niej żadnego terminarza,
+            # przerywamy ją i liczymy bez warunków miękkich. Jeśli terminarz jest, poprawiamy go
+            # do końca limitu (wcześniej faza kończyła się w połowie czasu także wtedy).
+            guard = threading.Timer(max(0.05, left * 0.5), _stop_if_empty, (solver, cb))
+            guard.daemon = True
+            guard.start()
+        try:
+            status = solver.Solve(lm.m, cb)
+        finally:
+            if guard is not None:
+                guard.cancel()
         inc.flush()
         if inc.matches is not None and (cb.found or not s):
             return "FEASIBLE"
@@ -268,6 +309,11 @@ def solve(inst: Instance, writer: Writer, deadline: float, workers: int = 8) -> 
         return "FEASIBLE"
     writer.write({"status": "UNKNOWN"})
     return "UNKNOWN"
+
+
+def _stop_if_empty(solver, cb: _Saver) -> None:
+    if not cb.found:
+        solver.StopSearch()
 
 
 def explain_conflict(inst: Instance, deadline: float, workers: int) -> list[str]:
@@ -300,7 +346,7 @@ def explain_conflict(inst: Instance, deadline: float, workers: int) -> list[str]
         m.ClearAssumptions()
         m.AddAssumptions([lits[c] for c in trial])
         t = cp_model.CpSolver()
-        t.parameters.num_workers = workers
+        t.parameters.num_workers = 1  # CP-SAT z założeniami i tak liczy jednym wątkiem
         t.parameters.max_time_in_seconds = max(0.05, min(left, 5.0))
         if t.Solve(m) == cp_model.INFEASIBLE:
             keep = trial

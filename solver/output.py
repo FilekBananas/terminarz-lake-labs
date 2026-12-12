@@ -10,21 +10,38 @@ from .instance import Instance
 
 class Writer:
     """Zapis atomowy: plik tymczasowy w katalogu wyniku, potem zmiana nazwy.
-    Dzięki temu w chwili przerwania programu plik wyniku jest zawsze kompletny."""
+    Dzięki temu w chwili przerwania programu plik wyniku jest zawsze kompletny.
+
+    Plik dostaje prawa 0644: `mkstemp` tworzy pliki 0600, a wynik zapisany w kontenerze
+    (UID 10000) czyta potem inny użytkownik. Gdy pliku tymczasowego nie da się utworzyć
+    (np. katalog bez prawa tworzenia plików, ale z zapisywalnym plikiem wyniku), piszemy wprost."""
 
     def __init__(self, path: str):
         self.path = os.path.abspath(path)
         self.dir = os.path.dirname(self.path) or "."
 
     def write(self, result: dict) -> None:
-        fd, tmp = tempfile.mkstemp(dir=self.dir, prefix=".result-", suffix=".tmp")
+        data = json.dumps(result, ensure_ascii=False)
+        try:
+            os.makedirs(self.dir, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(dir=self.dir, prefix=".result-", suffix=".tmp")
+        except OSError:
+            with open(self.path, "w", encoding="utf-8") as f:   # ostateczność: zapis nieatomowy
+                f.write(data)
+            return
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(result, f, ensure_ascii=False)
+                f.write(data)
+                try:
+                    os.fchmod(f.fileno(), 0o644)
+                except (AttributeError, OSError):
+                    pass
             os.replace(tmp, self.path)
         except BaseException:
-            if os.path.exists(tmp):
+            try:
                 os.unlink(tmp)
+            except OSError:
+                pass
             raise
 
 
