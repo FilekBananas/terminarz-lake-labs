@@ -73,8 +73,34 @@ liczymy ponownie bez nich. `UNKNOWN` tylko gdy w limicie nie ma żadnego poprawn
 | `solver/output.py` | format wyniku, zapis atomowy, liczenie przerw |
 | `solver/api.py` | rozwiązywanie w procesie dla aplikacji i testów, opisy warunków |
 | `solver/diagnose.py` | diagnostyka pliku wyniku |
+| `solver/referees.py` | dodatek: obsada sędziów (bez meczów „u siebie”, najkrótsze dojazdy) |
+| `solver/attractiveness.py` | dodatek: star power, derby, hity rozłożone po kolejkach |
+| `solver/withdrawal.py` | dodatek: wycofanie drużyn w trakcie sezonu |
 | `app/` | aplikacja operatora |
 | `tests/` | testy automatyczne |
+
+## Dodatki z rozmowy z zespołem technicznym PZPN
+
+Poza oceną automatyczną (program `solve` ich nie używa; dane mogą zawierać dodatkowe pola,
+które solver pomija). Każdy dodatek zwraca też zdanie po polsku, co zrobił.
+
+- **Obsada sędziów** (`POST /api/referees`): jeden sędzia główny na mecz.
+  - Warunki twarde: sędzia nie prowadzi meczu drużyny ze swojego miasta; ma najwyżej jeden mecz w kolejce.
+  - Cel: najkrótszy łączny dojazd (miasto sędziego → stadion, w linii prostej).
+  - Sprawiedliwość: obciążenie w pasie średnia ±1.
+  - Kadrę podaje pole `referees: [{id, city}]`, miasta drużyn `team_cities`; domyślnie przykładowa kadra (2× więcej sędziów niż meczów w kolejce).
+  - Na testach jawnych dojazdy są o 40–55% krótsze niż przy obsadzie po kolei.
+- **Atrakcyjność** (`POST /api/attractiveness`):
+  - Wartość meczu to suma „star power” drużyn (pole `star_power`, domyślnie wartości przykładowe) plus premia za derby (miasta bliżej niż 75 km).
+  - Hity sezonu to tyle najatrakcyjniejszych meczów, ile kolejek w rundzie.
+  - Pole `spread_hits: {id, matches}` rozkłada hity po różnych kolejkach. Rozpisujemy je na warunki K16 (min. odstęp 1), więc solver to gwarantuje, a przy sprzeczności raport wskazuje kolidujące hity.
+- **Wycofanie drużyny w trakcie sezonu** (`POST /api/withdraw`):
+  - Jedna drużyna: rywale pauzują.
+  - Dwie i więcej: reszta sezonu jest przeliczana (ten sam gospodarz, rozegrane kolejki i wybory TV bez zmian, pary bezpieczeństwa i limit serii obowiązują), żeby sezon skończył się jak najwcześniej przy najmniejszej liczbie przesunięć.
+  - Regulamin: poniżej 50% rozegranych meczów wyniki wycofanej drużyny są anulowane.
+
+Beniaminek „u siebie na start” i „gorące daty” (np. derby śląskie na Barbórkę) zapisujemy
+istniejącymi warunkami: nakaz gry u siebie (K14) i wybór telewizji w danej kolejce (H4).
 
 ## Jak dodać regułę
 
