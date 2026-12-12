@@ -31,7 +31,9 @@ def _variant_table(m: int, reverse: bool, swap: bool):
     return opp, host
 
 
-def _build(inst, opp, host):
+def _build(inst, opp, host, relax: bool = False):
+    """relax=True: wybory TV, bezpieczeństwo i pozostałe warunki z identyfikatorem są miękkie
+    (cel: spełnić jak najwięcej) – daje „prawie pasujący” szkielet o minimalnej liczbie przerw."""
     n, m = inst.n, (inst.n + 1 if inst.n % 2 else inst.n)
     L = m - 1
     R = inst.num_rounds
@@ -39,6 +41,21 @@ def _build(inst, opp, host):
     idx = {t: k for k, t in enumerate(inst.teams)}
     mirrored = inst.legs == 2
     md = cp_model.CpModel()
+    oks = []
+
+    def ok_lit():
+        """Literał „warunek spełniony” (w trybie miękkim) albo None (twardo)."""
+        if not relax:
+            return None
+        v = md.NewBoolVar("")
+        oks.append(v)
+        return v
+
+    def en(ct, ok):
+        if ok is not None:
+            ct.OnlyEnforceIf(ok)
+        return ct
+
     slots = [s for s in range(m) if s != D]
     y = {(t, s): md.NewBoolVar(f"y{t}_{s}") for t in range(n) for s in slots}
     for t in range(n):
@@ -76,37 +93,43 @@ def _build(inst, opp, host):
     for p in inst.tv_picks:
         a, b = idx[p["teams"][0]], idx[p["teams"][1]]
         r0, flip = r0f(p["round"] - 1)
+        ok = ok_lit()
         for s in slots:
             o = opp[s][r0]
             if o == D:
-                md.Add(y[a, s] == 0)
+                en(md.Add(y[a, s] == 0), ok)
             else:
-                md.AddImplication(y[a, s], y[b, o])
+                en(md.AddBoolOr([y[a, s].Not(), y[b, o]]), ok)
         if p["home"] is not None:
             h = idx[p["home"]]
             for s in slots:
                 is_host = host[s][r0] if not flip else 1 - host[s][r0]
                 if opp[s][r0] == D or not is_host:
-                    md.Add(y[h, s] == 0)
+                    en(md.Add(y[h, s] == 0), ok)
     for sp in inst.security_pairs:
         a, b = (idx[t] for t in sp["teams"])
+        ok = ok_lit()
         for r in range(R):
-            md.Add(home(a, r) + home(b, r) <= 1)
+            en(md.Add(home(a, r) + home(b, r) <= 1), ok)
     for g in inst.security_groups:
         ids = [idx[t] for t in g["teams"]]
+        ok = ok_lit()
         for r in range(R):
-            md.Add(sum(home(t, r) for t in ids) <= g["max_home"])
+            en(md.Add(sum(home(t, r) for t in ids) <= g["max_home"]), ok)
     for z in inst.home_forbidden:
+        ok = ok_lit()
         for r in z["rounds"]:
-            md.Add(home(idx[z["team"]], r - 1) == 0)
+            en(md.Add(home(idx[z["team"]], r - 1) == 0), ok)
     for z in inst.home_required:
+        ok = ok_lit()
         for r in z["rounds"]:
-            md.Add(home(idx[z["team"]], r - 1) == 1)
+            en(md.Add(home(idx[z["team"]], r - 1) == 1), ok)
     for f in inst.forbidden_match:
         a, b = (idx[t] for t in f["teams"])
         z = meet(a, b)
+        ok = ok_lit()
         for r in f["rounds"]:
-            md.Add(z[r0f(r - 1)[0]] == 0)
+            en(md.Add(z[r0f(r - 1)[0]] == 0), ok)
     occ = [0, L] if mirrored else [0]
     for sm in inst.separated_matches:
         (a, b), (c, d) = ((idx[p], idx[q]) for p, q in sm["matches"])
@@ -115,6 +138,8 @@ def _build(inst, opp, host):
             for r2 in range(L):
                 if any(abs((r1 + o1) - (r2 + o2)) < sm["min_gap"] for o1 in occ for o2 in occ):
                     md.Add(z1[r1] + z2[r2] <= 1)
+    if relax:
+        md.Maximize(sum(oks))
     k = inst.max_streak
     for t in range(n):
         for s0 in range(R - k):
@@ -124,30 +149,42 @@ def _build(inst, opp, host):
     return md, y, slots, D
 
 
-def pattern_schedule(inst, deadline: float, workers: int = 2):
-    """Terminarz jesienny [(kolejka 0-based, gospodarz, gość)] w indeksach drużyn albo None."""
+def _games(opp, host, slots, D, team_at, m):
+    out = []
+    for sl in slots:
+        for r in range(m - 1):
+            o = opp[sl][r]
+            if o != D and host[sl][r]:
+                out.append((r, team_at[sl], team_at[o]))
+    return out
+
+
+def pattern_schedule(inst, deadline: float, workers: int = 2, relax: bool = False):
+    """Terminarz jesienny [(kolejka 0-based, gospodarz, gość)] w indeksach drużyn albo None.
+
+    relax=False: tylko szkielet spełniający wszystkie warunki (gotowe rozwiązanie).
+    relax=True: szkielet łamiący jak najmniej warunków – tylko jako podpowiedź dla solvera."""
     if inst.in_season:
         return None
     m = inst.n + 1 if inst.n % 2 else inst.n
-    for reverse in (False, True):
-        for swap in (False, True):
-            left = deadline - time.monotonic()
-            if left < 0.2:
-                return None
-            opp, host = _variant_table(m, reverse, swap)
-            md, y, slots, D = _build(inst, opp, host)
-            s = cp_model.CpSolver()
-            s.parameters.num_workers = workers
-            s.parameters.max_time_in_seconds = min(left, 3.0)
-            st = s.Solve(md)
-            if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-                continue
-            team_at = {sl: t for (t, sl), v in y.items() if s.Value(v)}
-            games = []
-            for sl in slots:
-                for r in range(m - 1):
-                    o = opp[sl][r]
-                    if o != D and host[sl][r]:
-                        games.append((r, team_at[sl], team_at[o]))
+    best, best_ok = None, -1
+    variants = [(rev, sw) for rev in (False, True) for sw in (False, True)]
+    for k, (reverse, swap) in enumerate(variants):
+        left = deadline - time.monotonic()
+        if left < 0.2:
+            break
+        opp, host = _variant_table(m, reverse, swap)
+        md, y, slots, D = _build(inst, opp, host, relax=relax)
+        s = cp_model.CpSolver()
+        s.parameters.num_workers = workers
+        s.parameters.max_time_in_seconds = min(left / (len(variants) - k), 3.0) if relax else min(left, 3.0)
+        st = s.Solve(md)
+        if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            continue
+        team_at = {sl: t for (t, sl), v in y.items() if s.Value(v)}
+        games = _games(opp, host, slots, D, team_at, m)
+        if not relax:
             return games
-    return None
+        if s.ObjectiveValue() > best_ok:
+            best, best_ok = games, s.ObjectiveValue()
+    return best

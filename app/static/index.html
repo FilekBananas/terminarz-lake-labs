@@ -53,6 +53,12 @@
     <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></symbol>
     <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24"><path d="M8 12h8M5 8.5 2.5 12 5 15.5M19 8.5l2.5 3.5-2.5 3.5"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 3.8V16H6.5A2.5 2.5 0 0 1 4 13.5z"/><path d="M8.5 9h7M8.5 12h4.5"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M4.5 12 19.5 4.5l-4 15-3.5-6z"/><path d="m12 13.5 7.5-9"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 18V6M7 11l5-5 5 5"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 6v12M7 13l5 5 5-5"/></symbol>
   </defs>
 </svg>
 
@@ -73,6 +79,9 @@
       <svg class="ico"><use href="#i-upload"/></svg>
       <span class="sr-only">Wczytaj plik JSON</span>
     </label>
+    <button class="btn btn-small btn-secondary ed-open" data-action="ed-open" title="Edytor wszystkich danych ligi (bez pisania JSON)">
+      <svg class="ico"><use href="#i-sliders"/></svg><span>Edytor danych</span>
+    </button>
   </div>
 </header>
 
@@ -158,6 +167,9 @@
             <summary class="btn btn-small btn-ghost"><svg class="ico"><use href="#i-more"/></svg>Więcej<svg class="ico chev"><use href="#i-chev-down"/></svg></summary>
             <div class="menu-list" role="menu">
               <div class="menu-label">Eksport</div>
+              <button class="menu-item" id="export-data" role="menuitem">
+                <svg class="ico"><use href="#i-file"/></svg><span><strong>Dane ligi (JSON)</strong><small>plik wejściowy dla solvera ze wszystkimi zmianami</small></span>
+              </button>
               <button class="menu-item" id="export-schedule" role="menuitem">
                 <svg class="ico"><use href="#i-download"/></svg><span><strong>CSV terminarza</strong><small>kolejka;gospodarz;gość</small></span>
               </button>
@@ -267,6 +279,67 @@
     <button class="btn btn-primary" id="season-run" data-action="season-run"><svg class="ico"><use href="#i-refresh"/></svg>Przelicz zmianę</button>
   </div>
 </dialog>
+
+<!-- Edytor danych ligi: wszystkie pola pliku testu bez pisania JSON -->
+<dialog class="editor-dialog" id="editor-dialog" aria-labelledby="ed-title">
+  <div class="ed-head">
+    <div class="td-title"><span class="td-kicker">Edytor danych ligi</span><h2 id="ed-title">liga</h2></div>
+    <div class="ed-actions">
+      <button class="btn btn-small btn-ghost" data-action="ed-new"><svg class="ico"><use href="#i-plus"/></svg>Nowa liga…</button>
+      <label class="btn btn-small btn-ghost file-btn"><input type="file" id="ed-file" accept=".json,application/json" hidden><svg class="ico"><use href="#i-upload"/></svg>Wczytaj plik</label>
+      <button class="btn btn-small btn-ghost" data-action="ed-download"><svg class="ico"><use href="#i-download"/></svg>Pobierz JSON</button>
+      <span class="ed-sep"></span>
+      <button class="btn btn-small btn-ghost" data-action="ed-cancel">Anuluj</button>
+      <button class="btn btn-small btn-primary" data-action="ed-apply"><svg class="ico"><use href="#i-refresh"/></svg>Zastosuj i przelicz</button>
+    </div>
+  </div>
+  <div class="ed-main">
+    <div class="ed-form" id="ed-form"></div>
+    <aside class="ed-side">
+      <div class="ed-status" id="ed-status"></div>
+      <div class="ed-json-head"><span>Podgląd JSON <span class="muted">(tylko do odczytu)</span></span>
+        <button class="btn btn-small btn-ghost" data-action="ed-copy"><svg class="ico"><use href="#i-copy"/></svg>Kopiuj</button></div>
+      <pre class="ed-json" id="ed-json"></pre>
+    </aside>
+  </div>
+</dialog>
+
+<!-- Nowa liga: kreator -->
+<dialog class="modal-dialog narrow" id="wizard-dialog" aria-labelledby="wizard-title">
+  <div class="td-head">
+    <div class="td-title"><span class="td-kicker">Edytor danych</span><h2 id="wizard-title">Nowa liga</h2></div>
+    <div class="td-nav"><button class="icon-btn" data-action="dialog-close" title="Zamknij (Esc)" aria-label="Zamknij"><svg class="ico"><use href="#i-x"/></svg></button></div>
+  </div>
+  <div class="td-body" id="wizard-body"></div>
+  <div class="modal-foot">
+    <span class="grow"></span>
+    <button class="btn btn-ghost" data-action="dialog-close">Anuluj</button>
+    <button class="btn btn-primary" data-action="wizard-create"><svg class="ico"><use href="#i-plus"/></svg>Utwórz</button>
+  </div>
+</dialog>
+
+<!-- Asystent terminarza: rozmowa po polsku, asystent zmienia dane i przelicza terminarz -->
+<button class="chat-fab" id="chat-fab" data-action="chat-open" title="Asystent terminarza">
+  <svg class="ico"><use href="#i-chat"/></svg><span>Asystent</span>
+</button>
+<aside class="chat-panel" id="chat-panel" aria-label="Asystent terminarza" hidden>
+  <div class="chat-head">
+    <div class="chat-title">
+      <span class="chat-avatar" aria-hidden="true"><svg class="ico"><use href="#i-chat"/></svg></span>
+      <div><h2>Asystent terminarza</h2><span class="chat-model" id="chat-model"></span></div>
+    </div>
+    <div class="chat-head-actions">
+      <button class="btn btn-small btn-ghost" data-action="chat-clear" title="Wyczyść rozmowę"><svg class="ico"><use href="#i-trash"/></svg>Wyczyść</button>
+      <button class="icon-btn" data-action="chat-close" title="Zamknij (Esc)" aria-label="Zamknij"><svg class="ico"><use href="#i-x"/></svg></button>
+    </div>
+  </div>
+  <div class="chat-log" id="chat-log" aria-live="polite"></div>
+  <form class="chat-form" id="chat-form">
+    <textarea id="chat-input" rows="1" placeholder="Napisz, co zmienić albo o co zapytać…" aria-label="Wiadomość do asystenta"></textarea>
+    <button class="btn btn-primary chat-send" id="chat-send" type="submit" title="Wyślij (Enter)"><svg class="ico"><use href="#i-send"/></svg><span class="sr-only">Wyślij</span></button>
+  </form>
+  <p class="chat-hint">Enter wysyła, Shift+Enter – nowa linia</p>
+</aside>
 
 <div class="drop-overlay" id="drop-overlay" hidden><div><svg class="ico"><use href="#i-upload"/></svg>Upuść plik JSON z danymi ligi</div></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>

@@ -74,12 +74,19 @@ def main(argv=None) -> int:
         return 0
 
     limit = args.time_limit or default_time_limit(inst)
-    margin = 2.5 + 0.07 * limit  # start kontenera i interpretera, budowa modelu, zapis
-    deadline = T0 + limit - margin
     writer.write({"status": "UNKNOWN"})  # plik istnieje od początku
 
     from .engine import solve  # import OR-Tools dopiero tutaj (INVALID_INPUT odpowiada od razu)
-    status = solve(inst, writer, deadline, workers=args.workers or default_workers(limit))
+    # Kalibracja: czas startu interpretera i wczytania OR-Tools mówi, jak szybka jest maszyna.
+    # Na wolniejszej (np. u jury) zostawiamy proporcjonalnie większy zapas na start kontenera,
+    # budowę modelu i zapis wyniku; na szybszej więcej czasu idzie na liczenie.
+    t_ready = time.monotonic() - T0
+    margin = min(0.25 * limit, 1.5 + 0.07 * limit + 2.5 * t_ready)
+    deadline = T0 + limit - margin
+    workers = args.workers or default_workers(limit)
+    print(f"plan: limit {limit:.0f} s, zapas {margin:.1f} s (start {t_ready:.2f} s), wątki {workers}, "
+          f"drużyny {inst.n}, rundy {inst.legs}, oceniane {inst.scored}", file=sys.stderr)
+    status = solve(inst, writer, deadline, workers=workers)
     print(f"{status} in {time.monotonic() - T0:.2f} s", file=sys.stderr)
     return 0
 

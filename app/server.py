@@ -15,6 +15,7 @@ Endpointy:
     POST /api/solve              dane testu (JSON) -> wynik solvera z dodatkami dla operatora
     POST /api/repair             propozycja naprawy sprzeczności (K21): najmniej warunków do usunięcia
     POST /api/tv-slots           {"data", "teams": [A, B]} -> kolejki, w których telewizja może wybrać mecz A–B
+    POST /api/chat               {"messages", "data", "result", "settings"} -> asystent operatora (model w chmurze)
 """
 from __future__ import annotations
 
@@ -323,7 +324,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = urlparse(self.path).path
-        routes = {"/api/solve": self._post_solve, "/api/repair": self._post_repair, "/api/tv-slots": self._post_tv_slots}
+        routes = {"/api/solve": self._post_solve, "/api/repair": self._post_repair,
+                  "/api/tv-slots": self._post_tv_slots, "/api/chat": self._post_chat}
         handler = routes.get(path)
         if handler is None:
             return self._error(404, f"Nie znaleziono: {path}")
@@ -352,6 +354,16 @@ class Handler(BaseHTTPRequestHandler):
     def _post_tv_slots(self, body) -> dict:
         data, teams, time_limit = parse_tv_slots_request(body)
         return run_tv_slots(data, teams, time_limit, self.workers)
+
+    def _post_chat(self, body) -> dict:
+        from app.chat import ChatError, chat
+        if not isinstance(body, dict) or not isinstance(body.get("messages"), list) or not isinstance(body.get("data"), dict):
+            raise BadRequest("Zapytanie czatu: {messages: [...], data: {...}, result?, settings?}.")
+        try:
+            with _SOLVE_LOCK:
+                return chat(body["messages"], body["data"], body.get("result"), body.get("settings") or {})
+        except ChatError as e:
+            return {"reply": "", "error": str(e), "actions": [], "data": None, "result": None}
 
 
 def main(argv: list[str] | None = None) -> None:

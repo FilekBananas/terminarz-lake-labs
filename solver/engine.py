@@ -189,6 +189,29 @@ def _local_repair(inst: Instance, inc: Incumbent, deadline: float, workers: int)
     return best
 
 
+def _log(msg: str) -> None:
+    import sys
+    print(msg, file=sys.stderr)
+
+
+def breaks_lower_bound(inst: Instance) -> int:
+    """Dolne ograniczenie liczby przerw: jedna runda, parzysta liczba drużyn – N−2 (twierdzenie
+    o terminarzach kołowych: najwyżej dwie drużyny mogą nie mieć przerwy). W innych wariantach 0."""
+    if inst.legs == 1 and not inst.has_byes:
+        return max(0, inst.n - 2)
+    return 0
+
+
+def _provably_best(inst: Instance, inc: Incumbent, season) -> bool:
+    """Czy dalsze liczenie nic nie da: warunki miękkie spełnione i (gdy oceniane są przerwy)
+    liczba przerw równa dolnemu ograniczeniu; bez celu optymalizacji każdy poprawny terminarz jest końcowy."""
+    if inst.in_season or not all(soft_ok(inst, season, c) for c in inc.soft):
+        return False
+    if not inc.want_breaks:
+        return True
+    return count_breaks(inst, season) <= breaks_lower_bound(inst)
+
+
 def solve(inst: Instance, writer: Writer, deadline: float, workers: int = 8) -> str:
     soft = tuple(c for c in inst.scored if c in SOFT)
     inc = Incumbent(inst, writer, soft)
@@ -204,8 +227,15 @@ def solve(inst: Instance, writer: Writer, deadline: float, workers: int = 8) -> 
             if not hard_violations(inst, season):
                 inc.offer(season)
                 inc.flush()
+                if _provably_best(inst, inc, season):
+                    _log("szkielet z tablic Bergera jest optymalny: koniec bez dalszego liczenia")
+                    return "FEASIBLE"
             else:
                 seed = None
+        if seed is None and inc.want_breaks and os.environ.get("SOLVER_NO_RELAX") != "1":
+            # Brak idealnego szkieletu: szkielet łamiący jak najmniej warunków jako podpowiedź.
+            budget = min(3.0, 0.08 * (deadline - time.monotonic()))
+            seed = pattern_schedule(inst, time.monotonic() + budget, workers=min(2, workers), relax=True)
 
     phases = [soft, ()] if soft else [()]
     for k, s in enumerate(phases):

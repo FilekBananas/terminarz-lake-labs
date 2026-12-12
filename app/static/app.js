@@ -990,7 +990,7 @@ function renderSchedule() {
       const diffCount = ms.filter(isDiff).length;
       const hasHl = ms.some((x) => hl.has(x.home) || hl.has(x.away)) || byes.some((t) => hl.has(t));
       const lock = played ? 'rozegrana' : fixed ? `lustro rozegranej kolejki ${r - m.perLeg}` : '';
-      html += `<article class="round-card${hasHl ? ' has-hl' : ''}${played || fixed ? ' played' : ''}">
+      html += `<article class="round-card${hasHl ? ' has-hl' : ''}${played || fixed ? ' played' : ''}" data-round="${r}">
         <header class="round-head"><h4>Kolejka ${r}</h4><span class="r-meta">
           ${diffCount ? `<span class="r-chg" title="Zmienione mecze w tej kolejce">${diffCount} ${plural(diffCount, 'zmiana', 'zmiany', 'zmian')}</span>` : ''}
           ${lock ? `<span class="r-lock" title="${esc(lock)}">${icon('i-lock')}</span>` : ''}</span></header><ul class="matches">`;
@@ -1814,6 +1814,235 @@ function loadFile(file) {
   reader.readAsText(file, 'utf-8');
 }
 
+// ============================================================ asystent terminarza (czat)
+const CHAT_KEY = 'terminarz.chat.v1';
+const CHAT_EXAMPLES = [
+  'Dodaj Legia – Lech w 5. kolejce u Legii i przelicz',
+  'Dlaczego nie da się ułożyć terminarza?',
+  'W których kolejkach telewizja może dać Wisła – Lech?',
+  'Pokaż terminarz Legii',
+];
+const chat = { open: false, messages: [], busy: false, model: '', t0: 0, timer: null };
+
+function chatLoad() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CHAT_KEY) || 'null');
+    if (saved && Array.isArray(saved.messages)) {
+      chat.messages = saved.messages.filter((m) => m && (m.role === 'user' || m.role === 'assistant'));
+      chat.model = typeof saved.model === 'string' ? saved.model : '';
+    }
+  } catch { /* pamięć przeglądarki niedostępna: rozmowa tylko w pamięci strony */ }
+}
+
+function chatSave() {
+  try {
+    localStorage.setItem(CHAT_KEY, JSON.stringify({ messages: chat.messages.slice(-60), model: chat.model }));
+  } catch { /* jw. */ }
+}
+
+/* Prosty markdown: akapity, listy „-” i „1.”, **pogrubienie**, `kod`. Tekst zawsze escapowany. */
+function mdLite(text) {
+  const inline = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<code>$1</code>');
+  let html = '';
+  let list = null;
+  let para = [];
+  const flush = () => { if (para.length) { html += `<p>${para.map(inline).join('<br>')}</p>`; para = []; } };
+  const closeList = () => { if (list) { html += `</${list}>`; list = null; } };
+  for (const line of String(text || '').replace(/\r/g, '').split('\n')) {
+    const bullet = line.match(/^\s*[-•*]\s+(.*)$/);
+    const num = line.match(/^\s*\d+[.)]\s+(.*)$/);
+    if (bullet || num) {
+      flush();
+      const type = bullet ? 'ul' : 'ol';
+      if (list !== type) { closeList(); html += `<${type}>`; list = type; }
+      html += `<li>${inline((bullet || num)[1])}</li>`;
+      continue;
+    }
+    closeList();
+    if (!line.trim()) { flush(); continue; }
+    const head = line.match(/^#{1,4}\s+(.*)$/);
+    if (head) { flush(); html += `<p><strong>${inline(head[1])}</strong></p>`; continue; }
+    para.push(line);
+  }
+  flush();
+  closeList();
+  return html;
+}
+
+function renderChat() {
+  const log = $('#chat-log');
+  $('#chat-model').textContent = chat.model ? `model: ${chat.model}` : 'zmienia dane i przelicza';
+  if (!chat.messages.length && !chat.busy) {
+    log.innerHTML = `<div class="chat-empty">
+      <div class="chat-empty-ico">${icon('i-chat')}</div>
+      <p>Poproś o zmianę albo zapytaj o terminarz. Asystent pracuje na tych samych danych i tym samym solverze co aplikacja.</p>
+      <div class="chat-examples">${CHAT_EXAMPLES.map((e) => `<button class="chat-example" data-action="chat-example" data-text="${esc(e)}">${esc(e)}</button>`).join('')}</div>
+    </div>`;
+    return;
+  }
+  let html = chat.messages.map((m) => {
+    if (m.role === 'user') return `<div class="msg user"><div class="bubble">${esc(m.content).replace(/\n/g, '<br>')}</div></div>`;
+    let body;
+    if (m.error) body = `<div class="msg-error">${icon('i-alert')}<span>${esc(m.error)}</span></div>`;
+    else if (m.content) body = mdLite(m.content);
+    else body = `<p class="muted">${(m.actions || []).length ? 'Gotowe.' : '(brak odpowiedzi)'}</p>`;
+    const acts = (m.actions || []).map((a) => `<span class="act">${icon('i-check')}${esc(a)}</span>`).join('');
+    return `<div class="msg bot${m.error ? ' error' : ''}"><div class="bubble">${body}</div>${acts ? `<div class="msg-actions">${acts}</div>` : ''}</div>`;
+  }).join('');
+  if (chat.busy) {
+    html += `<div class="msg bot"><div class="bubble typing"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      Asystent pisze… <span class="muted" id="chat-elapsed"></span></div></div>`;
+  }
+  log.innerHTML = html;
+  log.scrollTop = log.scrollHeight;
+}
+
+function chatInputResize() {
+  const ta = $('#chat-input');
+  ta.style.height = 'auto';
+  ta.style.height = `${Math.min(140, ta.scrollHeight)}px`;
+}
+
+function updateChatForm() {
+  $('#chat-send').disabled = chat.busy;
+  $('#chat-send').classList.toggle('loading', chat.busy);
+}
+
+function openChat() {
+  chat.open = true;
+  $('#chat-panel').hidden = false;
+  $('#chat-fab').hidden = true;
+  document.body.classList.add('chat-open');
+  renderChat();
+  updateChatForm();
+  $('#chat-input').focus();
+}
+
+function closeChat() {
+  chat.open = false;
+  $('#chat-panel').hidden = true;
+  $('#chat-fab').hidden = false;
+  document.body.classList.remove('chat-open');
+  $('#chat-fab').focus();
+}
+
+async function sendChat(text) {
+  const content = String(text || '').trim();
+  if (!content || chat.busy) return;
+  if (!state.data) { toast('Najpierw wybierz ligę.', true); return; }
+  chat.messages.push({ role: 'user', content });
+  chat.busy = true;
+  chat.t0 = performance.now();
+  $('#chat-input').value = '';
+  chatInputResize();
+  renderChat();
+  updateChatForm();
+  chatSave();
+  chat.timer = setInterval(() => {
+    const el = $('#chat-elapsed');
+    if (el) el.textContent = fmtSeconds((performance.now() - chat.t0) / 1000);
+  }, 200);
+  const gen = state.gen;
+  const sentData = clone(state.data);
+  const history = chat.messages
+    .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content && !m.error)
+    .map((m) => ({ role: m.role, content: m.content }));
+  const res = await postJson('/api/chat', {
+    messages: history,
+    data: sentData,
+    result: state.result && state.result.status !== 'ERROR' ? state.result : null,
+    settings: { time_limit: currentLimit(), minimize_breaks: $('#minimize-breaks').checked, keep_changes: $('#keep-stable').checked },
+  });
+  clearInterval(chat.timer);
+  chat.busy = false;
+  const msg = { role: 'assistant', content: typeof res.reply === 'string' ? res.reply : '', actions: Array.isArray(res.actions) ? res.actions.map(String) : [] };
+  if (res.error) msg.error = String(res.error);
+  if (res.model) chat.model = String(res.model);
+  chat.messages.push(msg);
+  if (!msg.error) {
+    if (gen === state.gen) {
+      applyChatChanges(res);
+      runChatUi(Array.isArray(res.ui) ? res.ui : []);
+    } else if (res.data || res.result) {
+      msg.actions.push('Zmian nie zastosowano: w trakcie rozmowy wczytano inną ligę.');
+    }
+  }
+  renderChat();
+  updateChatForm();
+  chatSave();
+  runPendingSolve();
+}
+
+/* Asystent zwraca nowe dane i/lub nowy wynik: pokazujemy je jak zwykłą zmianę i przeliczenie. */
+function applyChatChanges(res) {
+  const newData = res.data && typeof res.data === 'object' && !Array.isArray(res.data) ? res.data : null;
+  if (newData) {
+    state.data = newData;
+    afterStructuralChange();
+  }
+  const r = res.result;
+  if (r && typeof r === 'object' && r.status) {
+    const snapshot = clone(state.data);
+    if (r.status === 'FEASIBLE' && $('#keep-stable').checked && state.baseline && state.baseline.key === leagueKey(snapshot)) r.stable = true;
+    applyResult(r, snapshot);
+  }
+}
+
+/* Polecenia „ui” od asystenta: asystent pokazuje operatorowi to, o czym mówi. */
+function runChatUi(commands) {
+  let delay = 150;
+  for (const cmd of commands) {
+    if (!cmd || typeof cmd !== 'object') continue;
+    setTimeout(() => runChatCommand(cmd), delay);
+    delay += 350;
+  }
+}
+
+function pulse(el) {
+  if (!el) return;
+  el.classList.remove('pulse');
+  void el.offsetWidth;  // restart animacji
+  el.classList.add('pulse');
+  setTimeout(() => el.classList.remove('pulse'), 3200);
+}
+
+function runChatCommand(cmd) {
+  switch (cmd.type) {
+    case 'highlight': {
+      const el = $(`#data-pane [data-id="${CSS.escape(String(cmd.id))}"]`);
+      if (!el) return;
+      el.closest('details')?.setAttribute('open', '');
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      pulse(el);
+      break;
+    }
+    case 'open_tab':
+      if (['schedule', 'matrix', 'report'].includes(cmd.tab)) setView(cmd.tab);
+      break;
+    case 'open_team':
+      if (state.model?.teams.includes(cmd.team)) openTeamView(cmd.team);
+      break;
+    case 'show_round': {
+      if (!state.model) return;
+      setView('schedule');
+      const card = $(`#panel-schedule .round-card[data-round="${Number(cmd.round)}"]`);
+      if (!card) return;
+      card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      pulse(card);
+      break;
+    }
+    case 'show_slots': {
+      const teams = Array.isArray(cmd.teams) ? cmd.teams.map(String) : [];
+      if (teams.length !== 2 || !Array.isArray(cmd.slots) || !state.data) return;
+      openPickForm();
+      Object.assign(state.pickForm, { a: teams[0], b: teams[1], slots: { status: 'OK', teams, rounds: cmd.slots } });
+      renderPickForm();
+      break;
+    }
+    default: break;  // nieznane polecenia pomijamy
+  }
+}
+
 // ============================================================ zdarzenia
 function bindEvents() {
   // Zmiana przykładu: wczytaj i od razu przelicz (z limitem czasu z pola).
@@ -1891,6 +2120,15 @@ function bindEvents() {
         break;
       }
       case 'json-open': openJson(); break;
+      case 'chat-open': openChat(); break;
+      case 'chat-close': closeChat(); break;
+      case 'chat-clear':
+        chat.messages = [];
+        chatSave();
+        renderChat();
+        $('#chat-input').focus();
+        break;
+      case 'chat-example': sendChat(btn.dataset.text); break;
       case 'dialog-close': btn.closest('dialog')?.close(); break;
       case 'del-row': deleteRow(field, Number(btn.dataset.index)); break;
       case 'del-cond': deleteCondition(id); break;
@@ -1941,6 +2179,15 @@ function bindEvents() {
   });
 
   $('#solve-btn').addEventListener('click', () => solve());
+
+  $('#chat-form').addEventListener('submit', (e) => { e.preventDefault(); sendChat($('#chat-input').value); });
+  $('#chat-input').addEventListener('input', chatInputResize);
+  $('#chat-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat($('#chat-input').value); }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && chat.open && !document.querySelector('dialog[open]') && !$('#export-box').open) closeChat();
+  });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); solve(); return; }
     // Elementy role="button" (nazwy drużyn) działają z klawiatury jak przyciski.
@@ -1973,6 +2220,7 @@ function bindEvents() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open) { closeMenu(); menu.querySelector('summary').focus(); } });
 }
 
+chatLoad();
 bindEvents();
 renderAll();
 loadExamples();
