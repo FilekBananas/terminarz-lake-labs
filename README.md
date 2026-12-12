@@ -35,6 +35,11 @@ dom–wyjazd, eksport CSV): zob. [`app/README.md`](app/README.md).
    przypisania drużyn do pozycji tablicy (N×N zmiennych), które spełnia wybory telewizji,
    bezpieczeństwo i pozostałe warunki. Gdy się uda, w ułamku sekundy mamy terminarz
    o optymalnej liczbie przerw; po niezależnym sprawdzeniu (`solver/check.py`) trafia do pliku wyniku.
+   Gdy żadna tablica nie pasuje, a oceniane są przerwy (jedna runda, 10–20 drużyn), liczymy pełny
+   model z limitem przerw na drużynę: najpierw 1 (tablice Bergera to jego szczególny przypadek),
+   potem 2 i 3 (`engine._capped_stages`). Limit zawęża wzorce dom–wyjazd, więc dobre terminarze
+   pojawiają się dużo szybciej (K3_01: 18–22 przerwy zamiast 24–28; cel jury 26). Sprzeczny limit 1
+   dowodzi, że minimum to co najmniej N przerw, co pozwala skończyć zaraz po znalezieniu takiego terminarza.
 2. **Pełny model CP-SAT** (`solver/model.py`, `solver/rules.py`). Zmienne `x[i, j, r]`
    („i podejmuje j w kolejce r”) tylko dla rundy jesiennej; wiosna jest lustrem. Liga
    nieparzysta: pauza to mecz z drużyną-widmem, więc to zwykły system kołowy N+1 drużyn.
