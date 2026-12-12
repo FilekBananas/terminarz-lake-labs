@@ -108,7 +108,7 @@ istniejącymi warunkami: nakaz gry u siebie (K14) i wybór telewizji w danej kol
    ```python
    def k99_no_first_round_home(lm: LeagueModel) -> None:
        """K99: drużyny z listy `no_opening_home` nie grają u siebie w 1. kolejce."""
-       for t in lm.inst.no_opening_home:          # pole dodane w instance.py (krok 3)
+       for t in lm.inst.no_opening_home:  # pole dodane w instance.py (krok 3)
            lm.add(lm.home[lm.idx[t], 0] == 0, lm.guard(f"K99-{t}"))
    ```
 
