@@ -97,7 +97,6 @@ które solver pomija). Każdy dodatek zwraca też zdanie po polsku, co zrobił.
 - **Wycofanie drużyny w trakcie sezonu** (`POST /api/withdraw`):
   - Jedna drużyna: rywale pauzują.
   - Dwie i więcej: reszta sezonu jest przeliczana (ten sam gospodarz, rozegrane kolejki i wybory TV bez zmian, pary bezpieczeństwa i limit serii obowiązują), żeby sezon skończył się jak najwcześniej przy najmniejszej liczbie przesunięć.
-  - Regulamin: poniżej 50% rozegranych meczów wyniki wycofanej drużyny są anulowane.
 
 Beniaminek „u siebie na start” i „gorące daty” (np. derby śląskie na Barbórkę) zapisujemy
 istniejącymi warunkami: nakaz gry u siebie (K14) i wybór telewizji w danej kolejce (H4).

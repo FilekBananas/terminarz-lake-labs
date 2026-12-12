@@ -5,8 +5,6 @@ Z rozmowy z zespołem technicznym PZPN:
 - dwie (i więcej): warto przeliczyć resztę sezonu, żeby nie było „pustych przebiegów” –
   drużyny, którym wypadł mecz, grają w tym czasie zaległe mecze, a sezon kończy się wcześniej,
 - mecze, które już się odbyły, nie mogą się powtórzyć; rozegrane kolejki zostają bez zmian,
-- regulamin (np. rozgrywki ZZPN/LZPN pod PZPN): poniżej 50% rozegranych meczów wyniki wycofanej drużyny
-  są anulowane; od 50% zostają, a nierozegrane mecze są walkowerami dla rywali.
 
 Przeliczenie (CP-SAT): każdy pozostały mecz (bez wycofanych drużyn) dostaje kolejkę z zakresu
 po rozegranych; gospodarz zostaje ten sam; drużyna gra najwyżej raz w kolejce; wybory telewizji
@@ -51,13 +49,6 @@ def withdraw(data: dict, matches: list[dict], withdrawn: list[str], played_round
     played = [g for g in games if g[0] <= p]
     future = [g for g in games if g[0] > p and g[1] not in W and g[2] not in W]
     cancelled = [g for g in games if g[0] > p and (g[1] in W or g[2] in W)]
-
-    # regulamin: wyniki wycofanej drużyny przy < 50% rozegranych meczów są anulowane
-    annul = {}
-    for w in withdrawn:
-        total = sum(1 for g in games if w in g[1:])
-        done = sum(1 for g in played if w in g[1:])
-        annul[w] = {"played": done, "total": total, "annulled": done * 2 < total}
 
     before_last = max((r for r, _, _ in future), default=p)
     pauses_before = _pauses(stay, future, p + 1, before_last)
@@ -149,10 +140,6 @@ def withdraw(data: dict, matches: list[dict], withdrawn: list[str], played_round
                      + f", przesunięte mecze: {len(changes)}.")
     if kept_tv:
         parts.append(f"Wybory telewizji zostały w swoich kolejkach ({len(kept_tv)}).")
-    for w, a in annul.items():
-        parts.append(f"{w}: rozegrane {a['played']} z {a['total']} meczów – "
-                     + ("poniżej 50%, wyniki anulowane (regulamin)." if a["annulled"]
-                        else "co najmniej 50%, wyniki zostają, a nierozegrane mecze to walkowery dla rywali (regulamin)."))
 
     schedule = [{"round": r, "home": h, "away": a} for r, h, a in sorted(played + new_future)]
     return {
@@ -162,7 +149,7 @@ def withdraw(data: dict, matches: list[dict], withdrawn: list[str], played_round
         "cancelled": [{"round": r, "home": h, "away": a} for r, h, a in cancelled],
         "changes": changes, "pauses_before": pauses_before, "pauses_after": pauses_after,
         "last_round_before": before_last, "last_round_after": new_last,
-        "annulment": annul, "kept_tv": kept_tv,
+        "kept_tv": kept_tv,
         "matches": schedule,
         "seconds": round(time.monotonic() - t0, 2),
     }

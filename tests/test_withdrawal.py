@@ -48,7 +48,6 @@ def test_one_team_rivals_just_pause():
     r = withdraw(raw, orig, ["Legia"], 5, time_limit=5, workers=2)
     assert r["status"] == "OPTIMAL" and r["changes"] == []
     _check(raw, orig, r, ["Legia"], 5)
-    assert r["annulment"]["Legia"]["annulled"]           # 5 z 15 < 50%
 
 
 @pytest.mark.parametrize("name,p", [("L5_01", 5), ("L1_01", 8)])

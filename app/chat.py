@@ -115,7 +115,7 @@ TOOLS = [
         "z kilkoma hitami naraz i bez hitu. `rozloz=true` dopisuje warunek HITY (każdy hit w innej kolejce) i przelicza.",
         {"rozloz": {"type": "boolean", "description": "rozłóż hity po różnych kolejkach i przelicz terminarz"}}),
     _fn("wycofaj_druzyne", "Podgląd wycofania drużyn(y) po wskazanej kolejce: odwołane mecze, przeliczona reszta sezonu "
-        "(mniej pauz), anulowanie wyników wg regulaminu. Niczego nie zmienia – operator zatwierdza w oknie.",
+        "(mniej pauz). Niczego nie zmienia – operator zatwierdza w oknie.",
         {"druzyny": {"type": "array", "items": TEAM}, "po_kolejce": {"type": "integer", "description": "liczba rozegranych kolejek (0 = przed sezonem)"}},
         ["druzyny", "po_kolejce"]),
 ]
