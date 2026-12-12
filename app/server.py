@@ -17,6 +17,7 @@ Endpointy:
     POST /api/tv-slots           {"data", "teams": [A, B]} -> kolejki, w których telewizja może wybrać mecz A–B
     POST /api/chat               {"messages", "data", "result", "settings"} -> asystent operatora (model w chmurze)
     POST /api/referees           {"data", "matches"} -> obsada sędziów: bez sędziów „u siebie”, najkrótsze dojazdy
+    POST /api/attractiveness     {"data", "matches"?} -> hity (star power, derby) i ocena ich rozłożenia po kolejkach
 """
 from __future__ import annotations
 
@@ -260,6 +261,18 @@ def run_referees(body, workers: int) -> dict:
         return assign_referees(body["data"], body["matches"], time_limit=tl, workers=workers)
 
 
+def run_attractiveness(body) -> dict:
+    """Hity sezonu i ich rozłożenie w terminarzu; `matches` opcjonalne (sama lista hitów)."""
+    from solver.attractiveness import analyze, top_matches
+
+    if not isinstance(body, dict) or not isinstance(body.get("data"), dict):
+        raise BadRequest("Wyślij kopertę {\"data\": {...}, \"matches\": [...]}.")
+    data, matches = body["data"], body.get("matches")
+    if isinstance(matches, list) and matches:
+        return analyze(data, matches)
+    return {"top": top_matches(data), "summary": "Najatrakcyjniejsze mecze sezonu (przed ułożeniem terminarza)."}
+
+
 # ============================================================ HTTP
 class Handler(BaseHTTPRequestHandler):
     server_version = "TerminarzPZPN/1.0"
@@ -342,7 +355,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         routes = {"/api/solve": self._post_solve, "/api/repair": self._post_repair,
                   "/api/tv-slots": self._post_tv_slots, "/api/chat": self._post_chat,
-                  "/api/referees": lambda body: run_referees(body, self.workers)}
+                  "/api/referees": lambda body: run_referees(body, self.workers),
+                  "/api/attractiveness": run_attractiveness}
         handler = routes.get(path)
         if handler is None:
             return self._error(404, f"Nie znaleziono: {path}")

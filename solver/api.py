@@ -37,6 +37,8 @@ def describe(inst: Instance, cid: str) -> str:
             return f"Mecz zakazany: {' – '.join(it['teams'])} w kolejkach {_rounds(it['rounds'])}"
         if field == "separated_matches":
             (a, b), (c, d) = it["matches"]
+            if "~" in cid:
+                return f"Hity w różnych kolejkach: {a} – {b} i {c} – {d}"
             return f"Odstęp: {a} – {b} i {c} – {d} co najmniej {it['min_gap']} kolejek"
     return cid
 
@@ -47,6 +49,8 @@ def _rounds(rs) -> str:
 
 def solve_dict(raw: dict, time_limit: float = 10.0, workers: int = 8) -> dict:
     """Rozwiązuje test i dokłada informacje dla operatora (opisy konfliktu, macierz dom–wyjazd)."""
+    from .attractiveness import expand
+    raw = expand(raw)
     try:
         inst = parse_instance(raw)
     except InvalidInput as e:
@@ -85,7 +89,9 @@ def repair_dict(raw: dict, time_limit: float = 10.0, workers: int = 8) -> dict:
     from ortools.sat.python import cp_model
 
     from .output import feasible_result
+    from .attractiveness import expand
     from .rules import build
+    raw = expand(raw)
     try:
         inst = parse_instance(raw)
     except InvalidInput as e:
@@ -141,7 +147,9 @@ def tv_slots_dict(raw: dict, teams: list[str], time_limit: float = 15.0, workers
     sprawdza, czy po dodaniu takiego wyboru terminarz nadal istnieje (przy obecnych warunkach)."""
     from ortools.sat.python import cp_model
 
+    from .attractiveness import expand
     from .rules import build
+    raw = expand(raw)
     try:
         inst = parse_instance(raw)
     except InvalidInput as e:
