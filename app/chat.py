@@ -38,6 +38,11 @@ Masz narzędzia, które zmieniają dane ligi i przeliczają terminarz solverem. 
 - Obsadę sędziów do ułożonego terminarza liczysz narzędziem `obsadz_sedziow` (dla pytania o jedną kolejkę podaj
   jej numer). Zasady: sędzia nie prowadzi meczu drużyny ze swojego miasta, dojazdy są jak najkrótsze, obciążenie
   sędziów równe. Podaj łączny dojazd, oszczędność względem obsady po kolei i zaznacz, że km są w linii prostej.
+- Atrakcyjność terminarza (hity sezonu, derby, czy hity nie wypadają w tej samej kolejce) sprawdzasz narzędziem
+  `atrakcyjnosc`; z `rozloz=true` dopisujesz warunek HITY (każdy hit w innej kolejce) i przeliczasz – podaj koszt
+  (przerwy przed i po).
+- Wycofanie drużyny w trakcie sezonu (odwołane mecze, przeliczona reszta sezonu) sprawdzasz narzędziem
+  `wycofaj_druzyne`; to podgląd – operator zatwierdza go w oknie „Wycofanie drużyny”.
 - Nazwy drużyn podawaj tak jak w danych ligi. Kolejki numeruj od 1.
 - Pojęcia: przerwa = dwa kolejne mecze drużyny u siebie albo dwa na wyjeździe; para bezpieczeństwa = dwie drużyny,
   które nie mogą grać u siebie w tej samej kolejce; runda = jesień albo wiosna (rewanże)."""
@@ -106,6 +111,13 @@ TOOLS = [
         "miasta, najkrótszy łączny dojazd (km w linii prostej), równe obciążenie. Zwraca podsumowanie, a z numerem "
         "kolejki – sędziego i dojazd do każdego meczu tej kolejki. Pokazuje operatorowi zakładkę Sędziowie.",
         {"kolejka": {"type": "integer", "description": "numer kolejki (od 1) albo pomiń dla całego sezonu"}}),
+    _fn("atrakcyjnosc", "Atrakcyjność ostatniego terminarza: hity sezonu (siła marek + derby), hit każdej kolejki, kolejki "
+        "z kilkoma hitami naraz i bez hitu. `rozloz=true` dopisuje warunek HITY (każdy hit w innej kolejce) i przelicza.",
+        {"rozloz": {"type": "boolean", "description": "rozłóż hity po różnych kolejkach i przelicz terminarz"}}),
+    _fn("wycofaj_druzyne", "Podgląd wycofania drużyn(y) po wskazanej kolejce: odwołane mecze, przeliczona reszta sezonu "
+        "(mniej pauz), anulowanie wyników wg regulaminu. Niczego nie zmienia – operator zatwierdza w oknie.",
+        {"druzyny": {"type": "array", "items": TEAM}, "po_kolejce": {"type": "integer", "description": "liczba rozegranych kolejek (0 = przed sezonem)"}},
+        ["druzyny", "po_kolejce"]),
 ]
 
 
@@ -508,6 +520,47 @@ class ChatState:
         else:
             out["sedziowie"] = [{"sedzia": x["id"], "miasto": x["city"], "mecze": x["matches"], "km": x["km"]}
                                 for x in r["referees"]]
+        return out
+
+    def _hits(self):
+        from solver.attractiveness import analyze
+        r = analyze(self.data, self._need_result())
+        return r, {"podsumowanie": r["summary"], "kolejki_z_kilkoma_hitami": r["clash_rounds"],
+                   "kolejki_bez_hitu": r["no_hit_rounds"],
+                   "hity": [f"{' – '.join(p['teams'])}{' (derby)' if p['derby'] else ''}" for p in r["top"]],
+                   "przerwy": (self.result.get("penalties") or {}).get("breaks")}
+
+    def atrakcyjnosc(self, rozloz=False):
+        r, out = self._hits()
+        if rozloz:
+            self.data["spread_hits"] = {"id": "HITY", "matches": [p["teams"] for p in r["top"]]}
+            self._set(f"Dodano warunek HITY: {len(r['top'])} hitów w różnych kolejkach")
+            self.ui.append({"type": "highlight", "id": "HITY"})
+            wynik = self.przelicz()
+            out = {"przed": out, "przeliczenie": wynik}
+            if wynik["status"] == "FEASIBLE":
+                out["po"] = self._hits()[1]
+        self.ui.append({"type": "open_tab", "tab": "attract"})
+        return out
+
+    def wycofaj_druzyne(self, druzyny, po_kolejce):
+        from solver.withdrawal import withdraw
+        matches = self._need_result()
+        if not isinstance(druzyny, (list, tuple)) or not druzyny:
+            raise ValueError("Podaj co najmniej jedną drużynę.")
+        teams = list(dict.fromkeys(self.team(t) for t in druzyny))
+        p = 0 if po_kolejce in (0, "0") else self.round_no(po_kolejce)
+        if p >= self.num_rounds():
+            raise ValueError(f"Po ostatniej kolejce nie ma czego przeliczać: podaj 0–{self.num_rounds() - 1}.")
+        r = withdraw(self.data, matches, teams, p, time_limit=10, workers=8)
+        if r["status"] in ("OPTIMAL", "FEASIBLE"):
+            self.ui.append({"type": "show_withdraw", "teams": teams, "after": p, "result": r})
+        out = {"status": r["status"], "podsumowanie": r["summary"]}
+        if r["status"] in ("OPTIMAL", "FEASIBLE"):
+            out.update({"odwolane_mecze": len(r["cancelled"]), "przesuniete_mecze": len(r["changes"]),
+                        "pauzy_przed": r["pauses_before"], "pauzy_po": r["pauses_after"],
+                        "ostatnia_kolejka": f"{r['last_round_before']} → {r['last_round_after']}",
+                        "zmiany": [f"{c['home']} – {c['away']}: kolejka {c['from']} → {c['to']}" for c in r["changes"][:20]]})
         return out
 
 

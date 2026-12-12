@@ -397,3 +397,33 @@ def test_referees_tool_custom_roster_and_missing_city():
 def test_referees_tool_needs_a_schedule():
     with pytest.raises(ValueError, match="najpierw przelicz"):
         state(league()).obsadz_sedziow()
+
+
+# ---------------------------------------------------------------------- atrakcyjność i wycofanie drużyny
+def test_attractiveness_tool_spreads_hits_and_reports_cost():
+    st = state(league(), minimize_breaks=True)
+    assert st.przelicz()["status"] == "FEASIBLE"
+    out = st.atrakcyjnosc()
+    assert out["podsumowanie"] and len(out["hity"]) == st.num_rounds() and st.ui[-1] == {"type": "open_tab", "tab": "attract"}
+    assert "spread_hits" not in st.data
+    out = st.atrakcyjnosc(rozloz=True)
+    assert st.data["spread_hits"]["id"] == "HITY" and len(st.data["spread_hits"]["matches"]) == st.num_rounds()
+    assert out["przeliczenie"]["status"] == "FEASIBLE"
+    assert out["po"]["kolejki_z_kilkoma_hitami"] == [] and out["po"]["kolejki_bez_hitu"] == []
+    assert isinstance(out["przed"]["przerwy"], int) and isinstance(out["po"]["przerwy"], int)
+    assert {"type": "highlight", "id": "HITY"} in st.ui
+
+
+def test_withdraw_tool_is_a_preview_with_ui_event():
+    st = state(league())
+    assert st.przelicz()["status"] == "FEASIBLE"
+    before = [dict(m) for m in st.result["matches"]]
+    out = st.wycofaj_druzyne(["legia"], 3)
+    assert out["status"] in ("OPTIMAL", "FEASIBLE") and out["odwolane_mecze"] == 4
+    ev = st.ui[-1]
+    assert ev["type"] == "show_withdraw" and ev["teams"] == ["Legia"] and ev["after"] == 3
+    assert all("Legia" not in (m["home"], m["away"]) for m in ev["result"]["matches"] if m["round"] > 3)
+    assert st.result["matches"] == before and not st.changed_data  # podgląd niczego nie zmienia
+    for bad in ((["Nieznana"], 3), (["Legia"], 7), ([], 3)):
+        with pytest.raises(ValueError):
+            st.wycofaj_druzyne(*bad)

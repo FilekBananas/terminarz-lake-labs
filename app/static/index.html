@@ -60,6 +60,7 @@
     <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 18V6M7 11l5-5 5 5"/></symbol>
     <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 6v12M7 13l5 5 5-5"/></symbol>
     <symbol id="i-whistle" viewBox="0 0 24 24"><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="8.5" cy="14.5" r="1.4"/><path d="M8.5 9H20.5v3.5h-6.9M4.6 10.6 3 9"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></symbol>
     <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></symbol>
   </defs>
 </svg>
@@ -189,6 +190,7 @@
           <button class="tab" role="tab" data-view="schedule"><svg class="ico"><use href="#i-calendar"/></svg>Terminarz</button>
           <button class="tab" role="tab" data-view="matrix"><svg class="ico"><use href="#i-grid"/></svg>Dom–wyjazd</button>
           <button class="tab" role="tab" data-view="referees"><svg class="ico"><use href="#i-whistle"/></svg>Sędziowie</button>
+          <button class="tab" role="tab" data-view="attract"><svg class="ico"><use href="#i-star"/></svg>Atrakcyjność</button>
           <button class="tab" role="tab" data-view="report"><svg class="ico"><use href="#i-report"/></svg>Raport<span class="tab-dot" id="report-dot" hidden></span></button>
         </div>
         <div class="tabs-tools">
@@ -217,6 +219,9 @@
               <button class="menu-item" id="season-btn" data-action="season-open" role="menuitem">
                 <svg class="ico"><use href="#i-season"/></svg><span><strong>Zmiana w trakcie sezonu…</strong><small>rozegrane kolejki, nowy wybór TV, zamknięty stadion</small></span>
               </button>
+              <button class="menu-item" id="withdraw-btn" data-action="withdraw-open" role="menuitem">
+                <svg class="ico"><use href="#i-ban"/></svg><span><strong>Wycofanie drużyny…</strong><small>odwołane mecze i przeliczona reszta sezonu</small></span>
+              </button>
             </div>
           </details>
         </div>
@@ -225,6 +230,7 @@
       <div class="tab-panel" id="panel-schedule" role="tabpanel"></div>
       <div class="tab-panel" id="panel-matrix" role="tabpanel" hidden></div>
       <div class="tab-panel" id="panel-referees" role="tabpanel" hidden></div>
+      <div class="tab-panel" id="panel-attract" role="tabpanel" hidden></div>
       <div class="tab-panel" id="panel-report" role="tabpanel" hidden></div>
       <div class="empty" id="result-empty"></div>
 
@@ -312,6 +318,21 @@
   <div class="modal-foot">
     <button class="btn btn-ghost" data-action="season-close">Anuluj</button>
     <button class="btn btn-primary" id="season-run" data-action="season-run"><svg class="ico"><use href="#i-refresh"/></svg>Przelicz zmianę</button>
+  </div>
+</dialog>
+
+<!-- Wycofanie drużyny w trakcie sezonu -->
+<dialog class="modal-dialog" id="withdraw-dialog" aria-labelledby="withdraw-title">
+  <div class="td-head">
+    <div class="td-title"><span class="td-kicker">Zmiana w trakcie sezonu</span><h2 id="withdraw-title">Wycofanie drużyny</h2></div>
+    <div class="td-nav"><button class="icon-btn" data-action="dialog-close" title="Zamknij (Esc)" aria-label="Zamknij"><svg class="ico"><use href="#i-x"/></svg></button></div>
+  </div>
+  <div class="td-body" id="withdraw-body"></div>
+  <div class="modal-foot">
+    <button class="btn btn-ghost" data-action="dialog-close">Anuluj</button>
+    <span class="grow"></span>
+    <button class="btn btn-secondary" id="wd-check" data-action="wd-check"><svg class="ico"><use href="#i-refresh"/></svg>Sprawdź</button>
+    <button class="btn btn-primary" id="wd-apply" data-action="wd-apply"><svg class="ico"><use href="#i-check"/></svg>Zastosuj</button>
   </div>
 </dialog>
 

@@ -87,7 +87,7 @@ const state = {
   undo: null,          // {id, text, data}: ostatnio usunięty warunek z raportu
   jsonDirty: false,
   search: '',
-  view: 'schedule',    // schedule | matrix | referees | report
+  view: 'schedule',    // schedule | matrix | referees | attract | report
   matrixSort: null,    // null | 'desc' | 'asc'
   busy: false,
   gen: 0,              // numer wczytanych danych: wynik policzony dla starszych danych odrzucamy
@@ -600,9 +600,10 @@ function setData(data, name, description = '') {
   });
   $('#team-search').value = '';
   Object.assign(refs, { round: 1, shown: null, drawn: null, res: null, key: null });
+  att.before = null;
   closeListPop();
   closeTeamView();
-  for (const id of ['pick-dialog', 'pair-dialog', 'json-dialog', 'season-dialog']) if ($(`#${id}`).open) $(`#${id}`).close();
+  for (const id of ['pick-dialog', 'pair-dialog', 'json-dialog', 'season-dialog', 'withdraw-dialog']) if ($(`#${id}`).open) $(`#${id}`).close();
   renderAll();
   return true;
 }
@@ -1016,6 +1017,11 @@ function renderNotices() {
   if (state.result?.source === 'repair' && !state.stale) {
     html += `<div class="notice info">${icon('i-wand')}<span class="grow">Terminarz pochodzi z propozycji naprawy (bez minimalizacji przerw).</span>
       <button class="btn btn-small btn-secondary" data-action="solve-fresh">${icon('i-refresh')}Przelicz, aby zmniejszyć liczbę przerw</button></div>`;
+  }
+  const w = state.result?.withdraw;
+  if (state.result?.source === 'withdraw' && w && !state.stale) {
+    html += `<div class="notice info">${icon('i-ban')}<span class="grow">Terminarz po wycofaniu: <strong>${esc(w.teams.join(', '))}</strong> po kolejce ${w.after} – odwołane mecze: ${w.cancelled}, przesunięte: ${w.changes}${w.changes ? ' (wyróżnione)' : ''}.
+      „Przelicz terminarz” wraca do pełnej ligi.</span></div>`;
   }
   $('#notices').innerHTML = html;
 }
@@ -1623,7 +1629,7 @@ function renderEmpty() {
 function renderTabs() {
   const res = state.result;
   const feasible = res?.status === 'FEASIBLE';
-  const allowed = { schedule: feasible, matrix: feasible, referees: feasible, report: !!res };
+  const allowed = { schedule: feasible, matrix: feasible, referees: feasible, attract: feasible, report: !!res };
   if (!allowed[state.view]) state.view = feasible ? 'schedule' : 'report';
   for (const tab of $$('.tab')) {
     const v = tab.dataset.view;
@@ -1638,8 +1644,10 @@ function renderTabs() {
   $('#panel-schedule').hidden = !(res && state.view === 'schedule');
   $('#panel-matrix').hidden = !(res && state.view === 'matrix');
   $('#panel-referees').hidden = !(res && state.view === 'referees');
+  $('#panel-attract').hidden = !(res && state.view === 'attract');
   $('#panel-report').hidden = !(res && state.view === 'report');
-  $('#search-box').hidden = !feasible || state.view === 'report' || state.view === 'referees';
+  $('#search-box').hidden = !feasible || ['report', 'referees', 'attract'].includes(state.view);
+  $('#withdraw-btn').hidden = !feasible;
   $('#export-schedule').hidden = !feasible;
   $('#export-matrix').hidden = !feasible;
   $('#season-btn').hidden = !feasible;
@@ -1664,6 +1672,7 @@ function renderResult() {
   if (state.model) { renderSchedule(); renderMatrix(); } else { $('#panel-schedule').innerHTML = ''; $('#panel-matrix').innerHTML = ''; }
   renderReport();
   if (state.view === 'referees') ensureReferees(); else if (!state.model) renderReferees();
+  if (state.view === 'attract') ensureAttractiveness(); else if (!state.model) renderAttractiveness();
   // Otwarty „Sezon drużyny” odświeżamy nowym wynikiem albo zamykamy, gdy terminarza już nie ma.
   if (state.teamView) {
     if (state.model?.teams.includes(state.teamView)) renderTeamView(); else closeTeamView();
@@ -1768,6 +1777,7 @@ function setView(view) {
   state.view = view;
   renderTabs();
   if (view === 'referees') ensureReferees();
+  if (view === 'attract') ensureAttractiveness();
 }
 
 function renderAll() {
@@ -2151,8 +2161,14 @@ function renderOtherConditions() {
   for (const w of v.warnings) warnBy.set(w.id, [...(warnBy.get(w.id) || []), w.msg]);
   const items = [];
   for (const field of OTHER_FIELDS) listOf(d, field).forEach((it, index) => items.push({ field, index, it: it && typeof it === 'object' ? it : {} }));
-  $('#other-count').textContent = items.length ? String(items.length) : '';
-  $('#other-list').innerHTML = !d ? '' : items.length ? items.map(({ field, index, it }) => {
+  const sh = d?.spread_hits && typeof d.spread_hits === 'object' && !Array.isArray(d.spread_hits) ? d.spread_hits : null;
+  $('#other-count').textContent = items.length + (sh ? 1 : 0) ? String(items.length + (sh ? 1 : 0)) : '';
+  const shRow = sh ? `<li class="cond-row" data-id="${esc(sh.id || 'HITY')}">
+      <button class="cond-main" data-action="att-open" title="Rozłożenie hitów ${esc(sh.id || 'HITY')} – zobacz zakładkę Atrakcyjność">
+        <span class="kind-ico kind-tv">${icon('i-star')}</span><span class="cond-sent">Hity sezonu (${(sh.matches || []).length} meczów) w różnych kolejkach</span></button>
+      <button class="icon-btn" data-action="att-unspread" title="Usuń ${esc(sh.id || 'HITY')}" aria-label="Usuń ${esc(sh.id || 'HITY')}">${icon('i-trash')}</button>
+    </li>` : '';
+  $('#other-list').innerHTML = !d ? '' : shRow + (items.length ? items.map(({ field, index, it }) => {
     const k = KIND[field];
     const err = errIds.has(it.id);
     const warns = warnBy.get(it.id);
@@ -2165,7 +2181,7 @@ function renderOtherConditions() {
       </button>
       <button class="icon-btn" data-action="del-cond" data-id="${esc(it.id)}" title="Usuń ${esc(it.id)}" aria-label="Usuń ${esc(it.id)}">${icon('i-trash')}</button>
     </li>`;
-  }).join('') : '<li class="list-empty">Brak innych ograniczeń.</li>';
+  }).join('') : sh ? '' : '<li class="list-empty">Brak innych ograniczeń.</li>');
   $('#other-add-list').innerHTML = OTHER_TYPES.map((t) => `<button class="menu-item" role="menuitem" data-action="other-new" data-field="${t.field}">
     ${icon(KIND[t.field].icon)}<span><strong>${t.label}</strong></span></button>`).join('');
 }
@@ -2482,7 +2498,7 @@ function runChatCommand(cmd) {
       break;
     }
     case 'open_tab':
-      if (['schedule', 'matrix', 'referees', 'report'].includes(cmd.tab)) setView(cmd.tab);
+      if (['schedule', 'matrix', 'referees', 'attract', 'report'].includes(cmd.tab)) setView(cmd.tab);
       break;
     case 'open_team':
       if (state.model?.teams.includes(cmd.team)) openTeamView(cmd.team);
@@ -2504,6 +2520,12 @@ function runChatCommand(cmd) {
       if (state.view === 'referees') { renderTabs(); ensureReferees(); } else setView('referees');
       const sec = Number.isInteger(cmd.round) ? $('#rf-round') : $('#panel-referees .rf-hero');
       if (sec) { sec.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); pulse(sec); }
+      break;
+    }
+    case 'show_withdraw': {
+      if (!refsReady() || !Array.isArray(cmd.teams)) return;
+      openWithdraw({ teams: cmd.teams.filter((t) => state.model.teams.includes(t)), after: cmd.after,
+        res: cmd.result && typeof cmd.result === 'object' ? cmd.result : null });
       break;
     }
     case 'show_slots': {
@@ -3237,6 +3259,185 @@ function toggleListPopFor(btn, open) {
   else open(btn);
 }
 
+// ============================================================ atrakcyjność (zakładka „Atrakcyjność”)
+/* Hity sezonu (star power + derby) i ich rozłożenie po kolejkach: POST /api/attractiveness.
+ * „Rozłóż hity” dopisuje do danych jedną pozycję `spread_hits` (solver rozpisuje ją na mecze rozdzielone). */
+const att = { cache: new Map(), loading: false, error: null, before: null };
+
+function attPayload() {
+  const d = clone(state.resultData || state.data || {});
+  for (const k of ['team_cities', 'star_power']) {
+    if (state.data && state.data[k] !== undefined) d[k] = clone(state.data[k]); else delete d[k];
+  }
+  return { data: d, matches: (state.result?.matches || []).map((m) => ({ round: m.round, home: m.home, away: m.away })) };
+}
+
+function attKey(p) {
+  return JSON.stringify([teamsOf(p.data), p.matches.map(matchKey).sort(), p.data.team_cities ?? null, p.data.star_power ?? null]);
+}
+
+async function ensureAttractiveness(force = false) {
+  if (state.view !== 'attract' || !refsReady()) return;
+  const p = attPayload();
+  const key = attKey(p);
+  if ((!att.cache.has(key) && (!att.error || att.error.key !== key || force)) && !att.loading) {
+    att.loading = true;
+    att.error = null;
+    renderAttractiveness();
+    const res = await postJson('/api/attractiveness', p);
+    att.loading = false;
+    if (res.status === 'ERROR') att.error = { key, res }; else att.cache.set(key, res);
+    if (state.view === 'attract' && refsReady() && attKey(attPayload()) !== key) { ensureAttractiveness(); return; }
+  }
+  renderAttractiveness();
+}
+
+function spreadHits() {
+  const key = attKey(attPayload());
+  const res = att.cache.get(key);
+  if (!res?.top?.length || !state.data) return;
+  att.before = { key, breaks: state.model?.totalBreaks ?? null, clash: res.clash_rounds.length, noHit: res.no_hit_rounds.length };
+  state.data.spread_hits = { id: 'HITY', matches: res.top.map((x) => x.teams) };
+  afterStructuralChange({ flashId: 'HITY' });
+  solve();
+}
+
+function unspreadHits() {
+  if (!state.data?.spread_hits) return;
+  delete state.data.spread_hits;
+  att.before = null;
+  afterStructuralChange();
+  toast('Usunięto warunek HITY – przelicz terminarz.');
+}
+
+function attMatchHtml(x, hit) {
+  return `<span class="at-match${hit ? ' hit' : ''}">${hit ? icon('i-star') : ''}<strong>${esc(x.home)}</strong><span class="sep">–</span>${esc(x.away)}
+    ${x.derby ? '<span class="badge at-derby">derby</span>' : ''}<span class="at-val" title="Wartość meczu: siła marek obu drużyn + premia za derby">${x.value}</span></span>`;
+}
+
+function renderAttractiveness() {
+  const host = $('#panel-attract');
+  if (!host) return;
+  if (!refsReady()) { host.innerHTML = ''; return; }
+  const key = attKey(attPayload());
+  const res = att.cache.get(key);
+  if (!res) {
+    host.innerHTML = att.error && att.error.key === key
+      ? `<div class="hero bad"><div class="hero-ico">${icon('i-alert')}</div><div class="grow"><h3>Nie udało się ocenić atrakcyjności</h3><p>${esc(att.error.res.error || '')}</p>
+         <div class="rf-actions"><button class="btn btn-small btn-secondary" data-action="att-retry">${icon('i-refresh')}Spróbuj ponownie</button></div></div></div>`
+      : '<div class="rf-loading"><div class="busy-box" role="status"><div class="spinner" aria-hidden="true"></div><div class="busy-title">Oceniam atrakcyjność…</div></div></div>';
+    return;
+  }
+  const spread = state.data?.spread_hits;
+  const nHits = (res.top || []).length;
+  const breaks = state.model.totalBreaks;
+  const clash = new Set(res.clash_rounds || []);
+  const none = new Set(res.no_hit_rounds || []);
+  let action;
+  if (spread) {
+    action = `<div class="notice info">${icon('i-check')}<span class="grow">Warunek <strong>HITY</strong> jest w danych: ${(spread.matches || []).length} hitów, każdy w innej kolejce.</span>
+      <button class="btn btn-small btn-ghost" data-action="att-unspread">${icon('i-trash')}Usuń warunek</button></div>`;
+  } else {
+    action = `<div class="at-cta"><button class="btn btn-primary" data-action="att-spread"${nHits ? '' : ' disabled'}>${icon('i-star')}Rozłóż hity po kolejkach</button>
+      <span>Dopisze do danych warunek <strong>HITY</strong> (każdy z ${nHits} hitów w innej kolejce) i przeliczy terminarz. Teraz: ${breaks} ${plural(breaks, 'przerwa', 'przerwy', 'przerw')}.</span></div>`;
+  }
+  let cost = '';
+  if (att.before && att.before.key !== key && spread) {
+    const b = att.before;
+    cost = `<p class="rf-note at-cost">${icon('i-info')}<span>Koszt rozłożenia hitów: przerwy <strong>${b.breaks ?? '?'} → ${breaks}</strong>;
+      kolejki z kilkoma hitami ${b.clash} → ${clash.size}; kolejki bez hitu ${b.noHit} → ${none.size}.</span></p>`;
+  }
+  const rows = (res.rounds || []).map((r) => {
+    const hits = r.matches.filter((x) => x.hit);
+    const cls = r.hits >= 2 ? 'clash' : r.hits === 0 ? 'none' : '';
+    const flag = r.hits >= 2 ? `<span class="at-flag">${r.hits} hity naraz</span>` : r.hits === 0 ? '<span class="at-flag">bez hitu</span>' : '';
+    const shown = hits.length ? hits.map((x) => attMatchHtml(x, true)).join('') : (r.best ? attMatchHtml(r.best, false) : '');
+    return `<li class="at-row ${cls}"><span class="at-r">Kol. <strong>${r.round}</strong></span><span class="at-ms">${shown}</span>${flag}</li>`;
+  }).join('');
+  host.innerHTML = `<div class="rf">
+    <section class="rf-hero">
+      <div class="rf-kicker"><span class="kind-ico at-ico">${icon('i-star')}</span>Atrakcyjność terminarza</div>
+      <p class="rf-summary">${esc(res.summary)}</p>
+      ${action}${cost}
+      <p class="rf-note">${icon('i-info')}<span>Hit sezonu: jedna z ${nHits} par o najwyższej wartości (siła marek obu drużyn + premia za derby regionalne).${res.example_values ? ' Wartości marek są przykładowe (pole <code>star_power</code> w danych je nadpisuje).' : ''}</span></p>
+    </section>
+    <section>
+      <div class="legend at-legend"><span>${icon('i-star')}hit sezonu</span><span><i class="at-sw clash"></i>dwa hity w kolejce (konkurują o widza)</span><span><i class="at-sw none"></i>kolejka bez hitu – pokazany najlepszy mecz</span></div>
+      <ul class="at-rounds">${rows}</ul>
+    </section>
+  </div>`;
+}
+
+// ============================================================ wycofanie drużyny (okno)
+const wd = { teams: new Set(), after: 0, res: null, busy: false };
+
+function openWithdraw(prefill) {
+  if (!refsReady()) return;
+  const R = state.model.R;
+  wd.teams = new Set(prefill?.teams || []);
+  wd.after = Number.isInteger(prefill?.after) ? prefill.after : Math.min(R - 1, Math.max(playedRounds(state.resultData), Math.floor(R / 2)));
+  wd.res = prefill?.res || null;
+  wd.busy = false;
+  renderWithdraw();
+  if (!$('#withdraw-dialog').open) $('#withdraw-dialog').showModal();
+}
+
+function renderWithdraw() {
+  if (!state.model) return;
+  const R = state.model.R;
+  const chips = state.model.teams.map((t) => `<label class="team-chip"><input type="checkbox" data-wd-team="${esc(t)}"${wd.teams.has(t) ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('');
+  let out = '';
+  if (wd.busy) out = `<div class="slots-busy"><span class="spinner sm" aria-hidden="true"></span>Przeliczam resztę sezonu…</div>`;
+  else if (wd.res) {
+    const r = wd.res;
+    const ok = REF_OK.has(r.status);
+    out = `<div class="notice ${ok ? 'info' : 'warn'} wd-sum">${icon(ok ? 'i-info' : 'i-alert')}<span class="grow">${esc(r.summary || r.error || '')}</span></div>`;
+    if (ok) {
+      const ch = r.changes || [];
+      out += `<p class="wd-stats"><strong>${(r.cancelled || []).length}</strong> odwołanych meczów · <strong>${ch.length}</strong> przesuniętych · pauzy ${r.pauses_before} → <strong>${r.pauses_after}</strong> · ostatnia kolejka ${r.last_round_before} → <strong>${r.last_round_after}</strong></p>`;
+      if (ch.length) {
+        out += `<ul class="wd-changes">${ch.slice(0, 14).map((c) => `<li><strong>${esc(c.home)}</strong> – ${esc(c.away)}<span class="muted">kolejka ${c.from} → </span><strong>${c.to}</strong></li>`).join('')}
+          ${ch.length > 14 ? `<li class="muted">i ${ch.length - 14} więcej</li>` : ''}</ul>`;
+      }
+    }
+  }
+  $('#withdraw-body').innerHTML = `
+    <p class="season-lead">Drużyna wycofuje się w trakcie sezonu: jej pozostałe mecze są odwołane, a reszta sezonu jest przeliczana tak, by było jak najmniej pustych przebiegów. Rozegrane kolejki się nie zmieniają.</p>
+    <div class="field"><span class="field-label">Wycofane drużyny</span><div class="ed-chips">${chips}</div></div>
+    <div class="field wd-after"><span class="field-label">Po której kolejce</span>
+      <div class="stepper"><button data-action="wd-step" data-delta="-1" aria-label="Wcześniej"${wd.after <= 0 ? ' disabled' : ''}>−</button><strong>${wd.after}</strong>
+      <button data-action="wd-step" data-delta="1" aria-label="Później"${wd.after >= R - 1 ? ' disabled' : ''}>+</button>
+      <span class="muted">${wd.after ? `rozegrane kolejki 1–${wd.after} zostają` : 'przed sezonem'} (z ${R})</span></div></div>
+    <div class="wd-out">${out}</div>`;
+  $('#wd-check').disabled = wd.busy || !wd.teams.size;
+  $('#wd-apply').disabled = wd.busy || !wd.res || !REF_OK.has(wd.res.status);
+}
+
+async function checkWithdraw() {
+  if (!wd.teams.size || wd.busy || !refsReady()) return;
+  wd.busy = true;
+  renderWithdraw();
+  const p = refPayload();
+  const res = await postJson('/api/withdraw', { data: p.data, matches: p.matches, withdrawn: [...wd.teams], played_rounds: wd.after });
+  wd.busy = false;
+  wd.res = res;
+  if ($('#withdraw-dialog').open) renderWithdraw();
+}
+
+/* „Zastosuj”: terminarz z wycofaniem zastępuje wynik; zmiany względem pełnego terminarza są wyróżnione. */
+function applyWithdraw() {
+  const r = wd.res;
+  if (!r || !REF_OK.has(r.status) || !state.data) return;
+  const full = state.baseline;
+  $('#withdraw-dialog').close();
+  applyResult({
+    status: 'FEASIBLE', matches: r.matches, source: 'withdraw', elapsed_seconds: r.seconds,
+    withdraw: { teams: r.withdrawn, after: r.played_rounds, cancelled: (r.cancelled || []).length, changes: (r.changes || []).length },
+  }, clone(state.data));
+  if (full) state.baseline = full;  // kolejne „Zmieniaj jak najmniej” odnosi się do pełnej ligi
+  toast(`Zastosowano wycofanie: ${r.withdrawn.join(', ')} po kolejce ${r.played_rounds}.`);
+}
+
 // ============================================================ zdarzenia
 function bindEvents() {
   // Wybór ligi: przycisk z listą (wyszukiwanie, grupy, klawiatura); wybór wczytuje przykład i przelicza.
@@ -3317,9 +3518,14 @@ function bindEvents() {
       state.pairForm[t.id === 'pr-a' ? 'a' : 'b'] = t.value;
       renderPairForm();
     } else if (t.closest('#season-dialog')) onSeasonChange(t);
+    else if (t.dataset.wdTeam) {
+      if (t.checked) wd.teams.add(t.dataset.wdTeam); else wd.teams.delete(t.dataset.wdTeam);
+      wd.res = null;
+      renderWithdraw();
+    }
   });
   // Okna dialogowe: klik w tło zamyka (Esc obsługuje przeglądarka).
-  for (const id of ['pick-dialog', 'pair-dialog', 'json-dialog', 'season-dialog']) {
+  for (const id of ['pick-dialog', 'pair-dialog', 'json-dialog', 'season-dialog', 'withdraw-dialog']) {
     const dl = $(`#${id}`);
     dl.addEventListener('click', (e) => { if (e.target === dl) dl.close(); });
   }
@@ -3433,6 +3639,18 @@ function bindEvents() {
       case 'ref-del': deleteReferee(Number(btn.dataset.ri)); break;
       case 'ref-reset': resetRoster(); break;
       case 'ref-retry': ensureReferees(true); break;
+      case 'att-spread': spreadHits(); break;
+      case 'att-unspread': unspreadHits(); break;
+      case 'att-retry': ensureAttractiveness(true); break;
+      case 'att-open': if (refsReady()) setView('attract'); else toast('Najpierw ułóż terminarz.', true); break;
+      case 'withdraw-open': $('#export-box').open = false; openWithdraw(); break;
+      case 'wd-check': checkWithdraw(); break;
+      case 'wd-apply': applyWithdraw(); break;
+      case 'wd-step':
+        wd.after = Math.max(0, Math.min((state.model?.R || 1) - 1, wd.after + Number(btn.dataset.delta)));
+        wd.res = null;
+        renderWithdraw();
+        break;
       case 'ref-roster': {
         refs.rosterOpen = true;
         const det = $('#rf-roster');
