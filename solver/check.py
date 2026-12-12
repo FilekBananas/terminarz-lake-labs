@@ -55,7 +55,7 @@ def hard_violations(inst: Instance, matches) -> list[str]:
     for p in inst.tv_picks:                                       # H4
         a, b = p["teams"]
         hit = [(h, x) for r, h, x in s.matches if r == p["round"] and {h, x} == {a, b}]
-        if not hit or (p["home"] and hit[0][0] != p["home"]):
+        if not hit or (p["home"] and all(h != p["home"] for h, _ in hit)):
             out.append(f"H4 [{p['id']}]: {a}-{b} not as required in round {p['round']}")
     for sp in inst.security_pairs:                                # H5
         a, b = sp["teams"]
@@ -90,6 +90,10 @@ def hard_violations(inst: Instance, matches) -> list[str]:
         for r in range(1, R + 1):
             if sum(s.venue[t][r] == "H" for t in g["teams"]) > g["max_home"]:
                 out.append(f"K17 [{g['id']}]: too many hosts in round {r}")
+    if inst.in_season:                                            # K23: rozegranych kolejek nie wolno zmieniać
+        played = set(s.matches)
+        out += [f"K23: played match changed in round {r}: {h}-{a}" for r, h, a in sorted(set(inst.previous))
+                if r <= inst.played_rounds and (r, h, a) not in played]
     return out
 
 

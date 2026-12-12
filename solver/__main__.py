@@ -66,7 +66,7 @@ def main(argv=None) -> int:
     writer = Writer(args.output)
 
     try:
-        with open(args.input, encoding="utf-8") as f:
+        with open(args.input, encoding="utf-8-sig") as f:   # znacznik BOM na początku pliku nie jest błędem danych
             raw = json.load(f)
         inst = parse_instance(raw)
     except (InvalidInput, ValueError, OSError) as e:

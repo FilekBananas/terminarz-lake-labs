@@ -113,7 +113,7 @@ def parse_instance(raw: Any) -> Instance:
             raise InvalidInput("'max_breaks_per_team' must be an integer >= 0")
         inst.max_breaks_per_team = mb
     sc = raw.get("scored", [])
-    inst.scored = [c for c in sc if isinstance(c, str)] if isinstance(sc, list) else []
+    inst.scored = list(dict.fromkeys(c for c in sc if isinstance(c, str))) if isinstance(sc, list) else []
 
     p = _Parser(inst)
     inst.tv_picks = p.items(raw, "tv_picks", p.tv_pick)
@@ -143,7 +143,7 @@ class _Parser:
         self.ids: set[str] = set()
 
     def team(self, t: Any) -> str:
-        if t not in self.team_set:
+        if not isinstance(t, str) or t not in self.team_set:   # nie-napis (np. lista) nie jest nazwą drużyny
             raise InvalidInput(f"unknown team {t!r}")
         return t
 
@@ -206,11 +206,14 @@ class _Parser:
     def group(self, it: dict) -> dict:
         ts = it.get("teams")
         mh = it.get("max_home")
-        if not isinstance(ts, list) or len(ts) < 2 or len(set(ts)) != len(ts):
+        if not isinstance(ts, list) or len(ts) < 2:
+            raise InvalidInput("security_groups: bad 'teams'")
+        ts = [self.team(t) for t in ts]
+        if len(set(ts)) != len(ts):
             raise InvalidInput("security_groups: bad 'teams'")
         if not _is_int(mh) or mh < 0:
             raise InvalidInput("security_groups: 'max_home' must be an integer >= 0")
-        return {"teams": [self.team(t) for t in ts], "max_home": mh}
+        return {"teams": ts, "max_home": mh}
 
     def match(self, m: Any) -> tuple[int, str, str]:
         if not isinstance(m, dict):
