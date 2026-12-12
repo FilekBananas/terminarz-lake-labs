@@ -59,6 +59,8 @@
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></symbol>
     <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 18V6M7 11l5-5 5 5"/></symbol>
     <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 6v12M7 13l5 5 5-5"/></symbol>
+    <symbol id="i-whistle" viewBox="0 0 24 24"><circle cx="8.5" cy="14.5" r="5.5"/><circle cx="8.5" cy="14.5" r="1.4"/><path d="M8.5 9H20.5v3.5h-6.9M4.6 10.6 3 9"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></symbol>
   </defs>
 </svg>
 
@@ -186,6 +188,7 @@
         <div class="tabs" role="tablist">
           <button class="tab" role="tab" data-view="schedule"><svg class="ico"><use href="#i-calendar"/></svg>Terminarz</button>
           <button class="tab" role="tab" data-view="matrix"><svg class="ico"><use href="#i-grid"/></svg>Dom–wyjazd</button>
+          <button class="tab" role="tab" data-view="referees"><svg class="ico"><use href="#i-whistle"/></svg>Sędziowie</button>
           <button class="tab" role="tab" data-view="report"><svg class="ico"><use href="#i-report"/></svg>Raport<span class="tab-dot" id="report-dot" hidden></span></button>
         </div>
         <div class="tabs-tools">
@@ -221,6 +224,7 @@
 
       <div class="tab-panel" id="panel-schedule" role="tabpanel"></div>
       <div class="tab-panel" id="panel-matrix" role="tabpanel" hidden></div>
+      <div class="tab-panel" id="panel-referees" role="tabpanel" hidden></div>
       <div class="tab-panel" id="panel-report" role="tabpanel" hidden></div>
       <div class="empty" id="result-empty"></div>
 
@@ -345,6 +349,15 @@
 </aside>
 
 <div class="drop-overlay" id="drop-overlay" hidden><div><svg class="ico"><use href="#i-upload"/></svg>Upuść plik JSON z danymi ligi</div></div>
+<!-- Lista do wyboru (miasto, kolejka): własna zamiast natywnego <select> -->
+<div class="list-pop" id="list-pop" hidden>
+  <div class="lp-search" id="lp-search-wrap">
+    <svg class="ico"><use href="#i-search"/></svg>
+    <input type="search" id="lp-input" autocomplete="off" placeholder="Szukaj…" aria-label="Szukaj na liście"
+      role="combobox" aria-expanded="true" aria-controls="lp-list" aria-autocomplete="list">
+  </div>
+  <div class="lp-list" id="lp-list" role="listbox" tabindex="-1"></div>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="/static/app.js"></script>

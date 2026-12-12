@@ -12,6 +12,7 @@ Endpointy:
     GET  /static/<plik>          pliki interfejsu (CSS, JS)
     GET  /api/examples           lista testów jawnych z pakietu
     GET  /api/examples/<nazwa>   dane jednego testu jawnego
+    GET  /api/cities             znane miasta ze współrzędnymi (lista miast w obsadzie sędziów)
     POST /api/solve              dane testu (JSON) -> wynik solvera z dodatkami dla operatora
     POST /api/repair             propozycja naprawy sprzeczności (K21): najmniej warunków do usunięcia
     POST /api/tv-slots           {"data", "teams": [A, B]} -> kolejki, w których telewizja może wybrać mecz A–B
@@ -333,6 +334,9 @@ class Handler(BaseHTTPRequestHandler):
             if data is None:
                 return self._error(404, f"Nie ma testu jawnego o nazwie „{name}”.")
             return self._json(200, data)
+        if path == "/api/cities":
+            from solver.referees import CITIES
+            return self._json(200, {"cities": CITIES})
         if path == "/api/health":
             return self._json(200, {"ok": True})
         self._error(404, f"Nie znaleziono: {path}")
