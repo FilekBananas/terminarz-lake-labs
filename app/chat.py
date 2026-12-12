@@ -35,6 +35,9 @@ Masz narzędzia, które zmieniają dane ligi i przeliczają terminarz solverem. 
   (sprawdź narzędziem `gdzie_mecz`). Pytaj tylko, gdy naprawdę nie da się wybrać rozsądnej interpretacji.
 - Zakaz meczu w kolejkach (np. „Wisła i Lech nie mogą grać w 1. kolejce”, „przenieś ich mecz gdzie indziej”)
   robisz narzędziem `dodaj_zakaz_meczu`; ustalenie meczu w konkretnej kolejce – `dodaj_wybor_tv`.
+- Obsadę sędziów do ułożonego terminarza liczysz narzędziem `obsadz_sedziow` (dla pytania o jedną kolejkę podaj
+  jej numer). Zasady: sędzia nie prowadzi meczu drużyny ze swojego miasta, dojazdy są jak najkrótsze, obciążenie
+  sędziów równe. Podaj łączny dojazd, oszczędność względem obsady po kolei i zaznacz, że km są w linii prostej.
 - Nazwy drużyn podawaj tak jak w danych ligi. Kolejki numeruj od 1.
 - Pojęcia: przerwa = dwa kolejne mecze drużyny u siebie albo dwa na wyjeździe; para bezpieczeństwa = dwie drużyny,
   które nie mogą grać u siebie w tej samej kolejce; runda = jesień albo wiosna (rewanże)."""
@@ -99,6 +102,10 @@ TOOLS = [
     _fn("terminarz_druzyny", "Mecze jednej drużyny w ostatnim terminarzu: kolejka, rywal, dom/wyjazd, przerwy.",
         {"druzyna": TEAM}, ["druzyna"]),
     _fn("mecze_kolejki", "Mecze w danej kolejce ostatniego terminarza.", {"kolejka": ROUND}, ["kolejka"]),
+    _fn("obsadz_sedziow", "Obsada sędziów głównych do ostatniego terminarza: sędzia nie prowadzi meczu drużyny ze swojego "
+        "miasta, najkrótszy łączny dojazd (km w linii prostej), równe obciążenie. Zwraca podsumowanie, a z numerem "
+        "kolejki – sędziego i dojazd do każdego meczu tej kolejki. Pokazuje operatorowi zakładkę Sędziowie.",
+        {"kolejka": {"type": "integer", "description": "numer kolejki (od 1) albo pomiń dla całego sezonu"}}),
 ]
 
 
@@ -333,6 +340,9 @@ class ChatState:
                 return {k: (v if k == "id" else ren(v)) for k, v in x.items()}
             return x
         self.data = ren(self.data)
+        cities = self.data.get("team_cities")
+        if isinstance(cities, dict) and t in cities:  # miasta drużyn (obsada sędziów): klucz to nazwa drużyny
+            cities[new] = cities.pop(t)
         if self.result:
             self.result = ren(self.result)
         if self.prev_ok:
@@ -473,6 +483,32 @@ class ChatState:
         kolejka = self.round_no(kolejka)
         self.ui.append({"type": "show_round", "round": kolejka})
         return [f"{m['home']} – {m['away']}" for m in matches if m["round"] == kolejka]
+
+    def obsadz_sedziow(self, kolejka=None):
+        from solver.referees import assign_referees
+        matches = [{"round": m["round"], "home": m["home"], "away": m["away"]} for m in self._need_result()]
+        k = None if kolejka in (None, "") else self.round_no(kolejka)
+        r = assign_referees(self.data, matches, time_limit=5, workers=8)
+        # Interfejs dostaje pełną obsadę (ta sama, o której mówi asystent) i otwiera zakładkę Sędziowie.
+        self.ui.append({"type": "show_referees", "round": k, "result": r})
+        out = {"status": r["status"], "podsumowanie": r["summary"]}
+        if r["status"] not in ("OPTIMAL", "FEASIBLE"):
+            if r.get("missing"):
+                out["brak_miasta"] = r["missing"]
+            return out
+        out.update({"laczny_dojazd_km": r["total_km"], "obsada_po_kolei_km": r["baseline_km"],
+                    "oszczednosc_proc": r["saving_pct"], "srednio_km_na_mecz": r["avg_km"],
+                    "mecze_na_sedziego": f"{r['load_min']}–{r['load_max']}",
+                    "przykladowa_kadra": r["example_referees"], "zasady": r["rules"]})
+        if k is not None:
+            out["kolejka"] = k
+            out["obsada"] = [{"mecz": f"{m['home']} – {m['away']}", "stadion": m["venue"], "sedzia": m["referee"],
+                              "z_miasta": m["referee_city"], "km": m["km"]}
+                             for m in r["matches"] if m["round"] == k]
+        else:
+            out["sedziowie"] = [{"sedzia": x["id"], "miasto": x["city"], "mecze": x["matches"], "km": x["km"]}
+                                for x in r["referees"]]
+        return out
 
 
 # ====================================================================== pętla rozmowy
