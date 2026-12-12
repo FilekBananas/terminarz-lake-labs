@@ -249,16 +249,20 @@ class ChatState:
         return self._team_rounds("home_required", "N", "nakaz gry u siebie", druzyna, kolejki)
 
     def dodaj_zakaz_meczu(self, druzyna_a, druzyna_b, kolejki):
-        a, b = self.team(druzyna_a), self.team(druzyna_b)
-        it = {"id": self.new_id("M"), "teams": [a, b], "rounds": sorted({int(r) for r in kolejki})}
+        a, b = self.pair(druzyna_a, druzyna_b)
+        if not kolejki:
+            raise ValueError("Podaj co najmniej jedną kolejkę.")
+        it = {"id": self.new_id("M"), "teams": [a, b], "rounds": sorted({self.round_no(r) for r in kolejki})}
         self.data.setdefault("forbidden_match", []).append(it)
         self.ui.append({"type": "highlight", "id": it["id"]})
         self._set(f"Dodano zakaz meczu {it['id']}: {a} – {b} nie w kolejkach {', '.join(map(str, it['rounds']))}")
         return {"ok": True, "id": it["id"]}
 
     def dodaj_mecze_rozdzielone(self, mecz1_a, mecz1_b, mecz2_a, mecz2_b, min_odstep):
-        m1 = [self.team(mecz1_a), self.team(mecz1_b)]
-        m2 = [self.team(mecz2_a), self.team(mecz2_b)]
+        m1 = list(self.pair(mecz1_a, mecz1_b))
+        m2 = list(self.pair(mecz2_a, mecz2_b))
+        if set(m1) == set(m2):
+            raise ValueError("To ten sam mecz – podaj dwa różne mecze.")
         it = {"id": self.new_id("R"), "matches": [m1, m2], "min_gap": max(1, int(min_odstep))}
         self.data.setdefault("separated_matches", []).append(it)
         self.ui.append({"type": "highlight", "id": it["id"]})
@@ -266,7 +270,11 @@ class ChatState:
         return {"ok": True, "id": it["id"]}
 
     def dodaj_grupe_bezpieczenstwa(self, druzyny, max_gospodarzy):
-        ts = [self.team(t) for t in druzyny]
+        ts = list(dict.fromkeys(self.team(t) for t in druzyny))
+        if len(ts) < 3:
+            raise ValueError("Grupa bezpieczeństwa to co najmniej 3 drużyny (dla dwóch użyj pary bezpieczeństwa).")
+        if int(max_gospodarzy) < 0:
+            raise ValueError("Limit gospodarzy nie może być ujemny.")
         it = {"id": self.new_id("G"), "teams": ts, "max_home": int(max_gospodarzy)}
         self.data.setdefault("security_groups", []).append(it)
         self.ui.append({"type": "highlight", "id": it["id"]})
