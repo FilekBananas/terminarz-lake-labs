@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Terminarz ligi – panel operatora</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23D4001A'/%3E%3Crect x='7' y='9' width='18' height='16' rx='2.5' fill='none' stroke='white' stroke-width='2.2'/%3E%3Cpath d='M7 14h18M12 6v6M20 6v6' stroke='white' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<!-- Ikony (używane przez <use href="#i-…">) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-tv" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="12.5" rx="2.2"/><path d="M8.5 3.5 12 7l3.5-3.5"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 19 6v5.2c0 4.4-3 8.3-7 9.8-4-1.5-7-5.4-7-9.8V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+    <symbol id="i-group" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.8-3.2 3.2-5 6-5s5.2 1.8 6 5"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14.4c1.6.7 2.6 2.3 3 5.1"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12.5a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5L18 7M9 7V4.5h6V7"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 20h14"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3.5M4 13a8 8 0 0 0 14.9 3.5M4 4v4h4M20 20v-4h-4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.5M12 17.4h.01"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+    <symbol id="i-ball" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.6l3.6 2.6-1.4 4.3H9.8l-1.4-4.3zM12 3v4.6M15.6 10.2l4.8-1.6M14.2 14.5l2.9 4.1M9.8 14.5l-2.9 4.1M8.4 10.2 3.6 8.6"/></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17 3l3 3-3 3M4 12V10a4 4 0 0 1 4-4h12M7 21l-3-3 3-3M20 12v2a4 4 0 0 1-4 4H4"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11.2 12 4l8 7.2M6.2 9.5V20h11.6V9.5"/><path d="M10 20v-5h4v5"/></symbol>
+    <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6"/></symbol>
+    <symbol id="i-split" viewBox="0 0 24 24"><path d="M3 12h5M16 12h5M8 7v10M16 7v10M10.5 12h3"/></symbol>
+    <symbol id="i-sort" viewBox="0 0 24 24"><path d="M8 5v14m0 0-3-3m3 3 3-3M16 19V5m0 0-3 3m3-3 3 3"/></symbol>
+    <symbol id="i-sort-down" viewBox="0 0 24 24"><path d="M12 5v14m0 0-4-4m4 4 4-4"/></symbol>
+    <symbol id="i-sort-up" viewBox="0 0 24 24"><path d="M12 19V5m0 0-4 4m4-4 4 4"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="M8.5 8 4.5 12l4 4M15.5 8l4 4-4 4"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V8z"/><path d="M14 3v5h5"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M3.5 9.2h17M3.5 14.8h17M9.2 3.5v17M14.8 3.5v17"/></symbol>
+    <symbol id="i-report" viewBox="0 0 24 24"><path d="M14 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+  </defs>
+</svg>
+
+<header class="app-header">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">
+      <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="currentColor"/><rect x="7" y="9" width="18" height="16" rx="2.5" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M7 14h18M12 6v6M20 6v6" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </span>
+    <div>
+      <h1>Terminarz ligi</h1>
+      <p class="tagline">Panel operatora: wybory telewizji, bezpieczeństwo, przeliczenie i eksport terminarza</p>
+    </div>
+  </div>
+  <div class="header-meta" id="source-label"></div>
+</header>
+
+<main class="layout">
+  <!-- ================================================================ DANE -->
+  <aside class="data-pane" id="data-pane" aria-label="Dane">
+    <div class="pane-scroll">
+      <section class="block">
+        <div class="block-head">
+          <h2>Dane</h2>
+        </div>
+        <label class="field">
+          <span class="field-label">Przykład z pakietu (test jawny)</span>
+          <select id="example-select"><option value="">Wczytywanie listy…</option></select>
+        </label>
+        <div class="file-row">
+          <label class="btn btn-secondary file-btn">
+            <input type="file" id="file-input" accept=".json,application/json" hidden>
+            <svg class="ico"><use href="#i-upload"/></svg>
+            Wczytaj plik JSON
+          </label>
+          <span class="drop-hint">albo upuść plik w tym panelu</span>
+        </div>
+        <p class="example-desc" id="example-desc"></p>
+        <div class="league" id="league-summary"></div>
+      </section>
+
+      <section class="block" id="tv-block">
+        <div class="block-head">
+          <h2>
+            <span class="kind-ico kind-tv"><svg class="ico"><use href="#i-tv"/></svg></span>
+            Wybory telewizji
+            <span class="tip" tabindex="0" data-tip="Mecz, który telewizja chce pokazać w danej kolejce. Gospodarz jest opcjonalny: bez niego mecz może się odbyć u którejkolwiek z drużyn.">?</span>
+          </h2>
+          <button class="btn btn-small btn-secondary" data-action="add-row" data-field="tv_picks">
+            <svg class="ico"><use href="#i-plus"/></svg>Dodaj
+          </button>
+        </div>
+        <div id="editor-tv_picks"></div>
+        <div id="editor-new_tv_picks-wrap" hidden>
+          <div class="block-head sub">
+            <h3>Nowe wybory w trakcie sezonu</h3>
+            <button class="btn btn-small btn-secondary" data-action="add-row" data-field="new_tv_picks">
+              <svg class="ico"><use href="#i-plus"/></svg>Dodaj
+            </button>
+          </div>
+          <div id="editor-new_tv_picks"></div>
+        </div>
+      </section>
+
+      <section class="block" id="pairs-block">
+        <div class="block-head">
+          <h2>
+            <span class="kind-ico kind-shield"><svg class="ico"><use href="#i-shield"/></svg></span>
+            Pary bezpieczeństwa
+            <span class="tip" tabindex="0" data-tip="Dwie drużyny (np. z jednego miasta), które nie mogą być gospodarzami w tej samej kolejce. Mogą grać ze sobą i mogą obie grać na wyjeździe.">?</span>
+          </h2>
+          <button class="btn btn-small btn-secondary" data-action="add-row" data-field="security_pairs">
+            <svg class="ico"><use href="#i-plus"/></svg>Dodaj
+          </button>
+        </div>
+        <div id="editor-security_pairs"></div>
+      </section>
+
+      <section class="block" id="other-block" hidden>
+        <div class="block-head">
+          <h2>
+            <span class="kind-ico"><svg class="ico"><use href="#i-file"/></svg></span>
+            Pozostałe warunki
+            <span class="tip" tabindex="0" data-tip="Warunki z danych testu, których nie edytujemy w tabelach (zakazy i nakazy gry u siebie, mecze zakazane i rozdzielone, grupy bezpieczeństwa). Można je usunąć albo zmienić w surowym JSON.">?</span>
+          </h2>
+        </div>
+        <ul class="other-list" id="other-list"></ul>
+      </section>
+
+      <details class="block raw-json" id="raw-json">
+        <summary>
+          <svg class="ico"><use href="#i-code"/></svg>
+          Surowe dane JSON
+          <span class="dirty-flag" id="json-dirty" hidden>niezastosowane zmiany</span>
+        </summary>
+        <textarea id="json-text" spellcheck="false" aria-label="Dane testu w formacie JSON"></textarea>
+        <div class="raw-json-actions">
+          <button class="btn btn-small btn-secondary" id="json-apply">Zastosuj JSON</button>
+          <button class="btn btn-small btn-ghost" id="json-format">Formatuj</button>
+          <button class="btn btn-small btn-ghost" id="json-download"><svg class="ico"><use href="#i-download"/></svg>Pobierz dane</button>
+        </div>
+        <p class="json-error" id="json-error" role="alert"></p>
+      </details>
+    </div>
+
+    <div class="solve-footer">
+      <div class="solve-options">
+        <label class="field inline">
+          <span class="field-label">Limit czasu</span>
+          <span class="input-suffix"><input type="number" id="time-limit" min="1" max="300" step="1" value="10"><span>s</span></span>
+          <span class="tip tip-up" tabindex="0" data-tip="Najdłuższy czas liczenia. Dla 8 drużyn wynik jest zwykle po ułamku sekundy; przy dużych ligach z minimalizacją przerw solver wykorzystuje cały limit.">?</span>
+        </label>
+        <label class="switch">
+          <input type="checkbox" id="minimize-breaks" checked>
+          <span class="switch-track" aria-hidden="true"></span>
+          <span>Minimalizuj przerwy</span>
+          <span class="tip tip-up tip-right" tabindex="0" data-tip="Solver szuka terminarza z jak najmniejszą łączną liczbą przerw (przerwa: dwa kolejne mecze u siebie albo dwa kolejne na wyjeździe).">?</span>
+        </label>
+      </div>
+      <p class="validation" id="validation-summary" role="alert"></p>
+      <button class="btn btn-primary btn-xl" id="solve-btn">
+        <svg class="ico"><use href="#i-refresh"/></svg>
+        <span id="solve-btn-label">Przelicz terminarz</span>
+      </button>
+      <p class="kbd-hint">Skrót: <kbd>Ctrl</kbd> + <kbd>Enter</kbd></p>
+    </div>
+  </aside>
+
+  <!-- ================================================================ WYNIK -->
+  <section class="result-pane" aria-label="Wynik" id="result-pane">
+    <div class="tiles" id="tiles"></div>
+    <div id="notices"></div>
+
+    <div class="result-card">
+      <div class="tabs-bar" id="tabs-bar">
+        <div class="tabs" role="tablist">
+          <button class="tab" role="tab" data-view="schedule"><svg class="ico"><use href="#i-calendar"/></svg>Terminarz</button>
+          <button class="tab" role="tab" data-view="matrix"><svg class="ico"><use href="#i-grid"/></svg>Dom–wyjazd</button>
+          <button class="tab" role="tab" data-view="report"><svg class="ico"><use href="#i-report"/></svg>Raport<span class="tab-dot" id="report-dot" hidden></span></button>
+        </div>
+        <div class="tabs-tools">
+          <label class="search" id="search-box">
+            <svg class="ico"><use href="#i-search"/></svg>
+            <input type="search" id="team-search" placeholder="Szukaj drużyny…" list="team-datalist" autocomplete="off" aria-label="Szukaj drużyny">
+            <datalist id="team-datalist"></datalist>
+          </label>
+          <div class="export" id="export-box">
+            <button class="btn btn-small btn-secondary" id="export-schedule" title="Terminarz: kolejka; gospodarz; gość">
+              <svg class="ico"><use href="#i-download"/></svg>CSV terminarza
+            </button>
+            <button class="btn btn-small btn-secondary" id="export-matrix" title="Macierz dom–wyjazd z liczbą przerw">
+              <svg class="ico"><use href="#i-download"/></svg>CSV macierzy
+            </button>
+            <button class="btn btn-small btn-ghost" id="export-json" title="Wynik w formacie z karty zadania"><svg class="ico"><use href="#i-download"/></svg>JSON</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="panel-schedule" role="tabpanel"></div>
+      <div class="tab-panel" id="panel-matrix" role="tabpanel" hidden></div>
+      <div class="tab-panel" id="panel-report" role="tabpanel" hidden></div>
+      <div class="empty" id="result-empty"></div>
+
+      <div class="busy" id="busy" hidden>
+        <div class="busy-box" role="status" aria-live="polite">
+          <div class="spinner" aria-hidden="true"></div>
+          <div class="busy-title">Przeliczam terminarz…</div>
+          <div class="busy-sub" id="busy-sub"></div>
+          <div class="progress"><div class="progress-bar" id="progress-bar"></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="app-footer">Terminarz ligi · aplikacja operatora · solver CP-SAT (OR-Tools) · licencja MIT · działa bez internetu</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

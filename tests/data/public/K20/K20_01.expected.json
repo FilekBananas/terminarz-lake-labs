@@ -1,0 +1,9 @@
+{
+  "test": "K20_01",
+  "condition": "K20",
+  "description": "Bez rozwiązania; łańcuch: Polonia gra u siebie w kolejkach 4-6, więc w 3. kolejce gra u Legii, a Legia gra u siebie także w kolejkach 1, 2 i 4.",
+  "status": "INFEASIBLE_PROVEN",
+  "minimal_conflicts": [["TV1", "TV2", "TV3", "TV4", "TV5", "TV6", "TV7"]],
+  "minimal_conflicts_complete": true,
+  "generator": {"version": 1, "ortools": "9.15.6755"}
+}

@@ -1,0 +1,9 @@
+{
+  "test": "K15_02",
+  "condition": "K15",
+  "description": "Bez rozwiązania: mecz Legia-Wisla jest zakazany w kolejkach 1-6, a w 7. kolejce telewizja chce meczu Legia-Lech; para Legia-Wisla nie ma kiedy zagrać.",
+  "status": "INFEASIBLE_PROVEN",
+  "minimal_conflicts": [["TV2", "M1"]],
+  "minimal_conflicts_complete": true,
+  "generator": {"version": 1, "ortools": "9.15.6755"}
+}

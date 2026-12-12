@@ -1,0 +1,9 @@
+{
+  "test": "K14_02",
+  "condition": "K14",
+  "description": "Bez rozwiązania: Legia i Polonia muszą grać u siebie w 3. kolejce, a są parą bezpieczeństwa.",
+  "status": "INFEASIBLE_PROVEN",
+  "minimal_conflicts": [["B1", "N1", "N2"]],
+  "minimal_conflicts_complete": true,
+  "generator": {"version": 1, "ortools": "9.15.6755"}
+}

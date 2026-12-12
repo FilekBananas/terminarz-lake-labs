@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "teams": ["Legia", "Polonia", "Wisla", "Lech", "Rakow", "Jagiellonia", "Pogon", "Gornik"],
+  "legs": 1,
+  "tv_picks": [
+    {"id": "TV1", "round": 1, "teams": ["Gornik", "Lech"], "home": "Gornik"},
+    {"id": "TV2", "round": 2, "teams": ["Wisla", "Gornik"], "home": "Gornik"},
+    {"id": "TV3", "round": 3, "teams": ["Gornik", "Rakow"], "home": "Gornik"},
+    {"id": "TV4", "round": 4, "teams": ["Wisla", "Legia"], "home": "Legia"},
+    {"id": "TV5", "round": 4, "teams": ["Pogon", "Jagiellonia"]},
+    {"id": "TV6", "round": 6, "teams": ["Legia", "Polonia"]}
+  ],
+  "security_pairs": [{"id": "B1", "teams": ["Legia", "Polonia"]}, {"id": "B2", "teams": ["Rakow", "Pogon"]}],
+  "scored": []
+}

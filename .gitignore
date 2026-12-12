@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.api_key
+results/
+results_*.txt
+docs/pakiet_raw/pakiet.zip
+fuzz_*.txt
+fuzz_continuous.log
+fuzz_failures/
+.pytest_cache/

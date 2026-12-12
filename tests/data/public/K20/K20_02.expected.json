@@ -1,0 +1,9 @@
+{
+  "test": "K20_02",
+  "condition": "K20",
+  "description": "Bez rozwiązania z dwóch niezależnych powodów: łamigłówka w 6. kolejce oraz Legia i Polonia (para bezpieczeństwa) u siebie w 3. kolejce. Każdy z dwóch konfliktów jest poprawną odpowiedzią.",
+  "status": "INFEASIBLE_PROVEN",
+  "minimal_conflicts": [["TV2", "TV3", "B1"], ["TV1", "TV5", "TV6", "TV7"]],
+  "minimal_conflicts_complete": true,
+  "generator": {"version": 1, "ortools": "9.15.6755"}
+}

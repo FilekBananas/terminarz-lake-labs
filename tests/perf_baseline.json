@@ -1,0 +1,26 @@
+{
+ "K3_01": {
+  "breaks": 24,
+  "seconds": 16.05
+ },
+ "K4_02": {
+  "breaks": 436,
+  "seconds": 2.53
+ },
+ "K5_02": {
+  "breaks": 6,
+  "seconds": 0.09
+ },
+ "L5_01": {
+  "breaks": 14,
+  "seconds": 20.05
+ },
+ "base_01": {
+  "breaks": 6,
+  "seconds": 1.81
+ },
+ "base_04": {
+  "breaks": null,
+  "seconds": 0.07
+ }
+}

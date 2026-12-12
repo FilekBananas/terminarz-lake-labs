@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0",
+  "teams": [
+    "Slask",
+    "Jagiellonia",
+    "Odra",
+    "Lechia",
+    "Radomiak",
+    "Znicz",
+    "Ruch",
+    "Motor",
+    "Piast",
+    "Arka",
+    "Pogon",
+    "Stomil",
+    "Rakow",
+    "Warta",
+    "Wisla",
+    "Resovia"
+  ],
+  "legs": 1,
+  "tv_picks": [
+    {"id": "TV0", "round": 5, "teams": ["Pogon", "Slask"], "home": "Pogon"},
+    {"id": "TV1", "round": 12, "teams": ["Ruch", "Odra"]},
+    {"id": "TV2", "round": 1, "teams": ["Motor", "Stomil"], "home": "Motor"},
+    {"id": "TV3", "round": 5, "teams": ["Arka", "Piast"]},
+    {"id": "TV4", "round": 6, "teams": ["Stomil", "Pogon"], "home": "Stomil"},
+    {"id": "TV5", "round": 5, "teams": ["Warta", "Radomiak"]},
+    {"id": "TV6", "round": 9, "teams": ["Jagiellonia", "Motor"], "home": "Jagiellonia"},
+    {"id": "TV7", "round": 12, "teams": ["Arka", "Motor"]},
+    {"id": "TV8", "round": 7, "teams": ["Znicz", "Warta"], "home": "Znicz"},
+    {"id": "TV9", "round": 7, "teams": ["Lechia", "Motor"]},
+    {"id": "TV10", "round": 14, "teams": ["Slask", "Warta"], "home": "Slask"},
+    {"id": "TV11", "round": 9, "teams": ["Radomiak", "Arka"]},
+    {"id": "TV12", "round": 3, "teams": ["Znicz", "Ruch"], "home": "Znicz"},
+    {"id": "TV13", "round": 15, "teams": ["Ruch", "Pogon"]},
+    {"id": "TV14", "round": 14, "teams": ["Stomil", "Piast"], "home": "Stomil"}
+  ],
+  "security_pairs": [
+    {"id": "B1", "teams": ["Arka", "Radomiak"]},
+    {"id": "B2", "teams": ["Odra", "Slask"]},
+    {"id": "B3", "teams": ["Warta", "Resovia"]},
+    {"id": "B4", "teams": ["Lechia", "Rakow"]}
+  ],
+  "allow_byes": false,
+  "security_groups": [{"id": "G1", "teams": ["Jagiellonia", "Wisla", "Motor", "Pogon"], "max_home": 2}],
+  "max_streak": 3,
+  "scored": ["K3"],
+  "home_forbidden": [
+    {"id": "Z0", "team": "Znicz", "rounds": [5]},
+    {"id": "Z1", "team": "Motor", "rounds": [7]},
+    {"id": "Z2", "team": "Piast", "rounds": [1]},
+    {"id": "Z3", "team": "Odra", "rounds": [7]},
+    {"id": "Z4", "team": "Motor", "rounds": [15]},
+    {"id": "Z5", "team": "Slask", "rounds": [1]},
+    {"id": "Z6", "team": "Slask", "rounds": [13]},
+    {"id": "Z7", "team": "Arka", "rounds": [11]}
+  ],
+  "separated_matches": [{"id": "R1", "matches": [["Znicz", "Piast"], ["Warta", "Pogon"]], "min_gap": 3}]
+}

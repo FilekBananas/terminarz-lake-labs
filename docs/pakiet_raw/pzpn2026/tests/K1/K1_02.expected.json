@@ -1,0 +1,9 @@
+{
+  "test": "K1_02",
+  "condition": "K1",
+  "description": "Bez rozwiązania przez lustro: Legia gra na wyjeździe w kolejkach 1-2, więc u siebie w 8-9, a telewizja chce jej meczów u siebie w kolejkach 6-7; seria 4 meczów u siebie na styku rund.",
+  "status": "INFEASIBLE_PROVEN",
+  "minimal_conflicts": [["TV1", "TV2", "TV3", "TV4"]],
+  "minimal_conflicts_complete": true,
+  "generator": {"version": 1, "ortools": "9.15.6755"}
+}

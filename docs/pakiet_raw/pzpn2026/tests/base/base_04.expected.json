@@ -1,0 +1,9 @@
+{
+  "test": "base_04",
+  "condition": "base",
+  "description": "Łamigłówka z wyborami telewizji (bez rozwiązania): trzy mecze wybrane w 6. kolejce zostawiają parę Polonia-Gornik, która musiałaby zagrać właśnie wtedy, a telewizja chce jej meczu w 2. kolejce.",
+  "status": "INFEASIBLE_PROVEN",
+  "minimal_conflicts": [["TV1", "TV3", "TV4", "TV5"]],
+  "minimal_conflicts_complete": true,
+  "generator": {"version": 1, "ortools": "9.15.6755"}
+}

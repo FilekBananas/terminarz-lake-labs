@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0",
+  "teams": [
+    "Legia",
+    "Polonia",
+    "Wisla",
+    "Cracovia",
+    "LKS",
+    "Widzew",
+    "Gornik",
+    "Piast",
+    "Ruch",
+    "Lech",
+    "Rakow",
+    "Jagiellonia",
+    "Pogon",
+    "Slask",
+    "Zaglebie",
+    "Korona"
+  ],
+  "legs": 1,
+  "tv_picks": [
+    {"id": "TV1", "round": 1, "teams": ["Zaglebie", "Korona"]},
+    {"id": "TV2", "round": 2, "teams": ["LKS", "Piast"], "home": "Piast"},
+    {"id": "TV3", "round": 2, "teams": ["Korona", "Ruch"], "home": "Ruch"},
+    {"id": "TV4", "round": 3, "teams": ["Piast", "Legia"]},
+    {"id": "TV5", "round": 4, "teams": ["Widzew", "Piast"]},
+    {"id": "TV6", "round": 5, "teams": ["Gornik", "Zaglebie"], "home": "Gornik"},
+    {"id": "TV7", "round": 5, "teams": ["Legia", "Ruch"], "home": "Ruch"},
+    {"id": "TV8", "round": 6, "teams": ["Rakow", "Ruch"]},
+    {"id": "TV9", "round": 7, "teams": ["Gornik", "Pogon"], "home": "Gornik"},
+    {"id": "TV10", "round": 7, "teams": ["Cracovia", "Piast"], "home": "Piast"},
+    {"id": "TV11", "round": 8, "teams": ["Widzew", "Pogon"]},
+    {"id": "TV12", "round": 9, "teams": ["Jagiellonia", "Gornik"], "home": "Gornik"},
+    {"id": "TV13", "round": 9, "teams": ["Rakow", "Piast"], "home": "Piast"},
+    {"id": "TV14", "round": 10, "teams": ["Wisla", "Jagiellonia"], "home": "Jagiellonia"},
+    {"id": "TV15", "round": 11, "teams": ["Legia", "Slask"], "home": "Slask"},
+    {"id": "TV16", "round": 12, "teams": ["Zaglebie", "Lech"], "home": "Lech"},
+    {"id": "TV17", "round": 13, "teams": ["Piast", "Gornik"]},
+    {"id": "TV18", "round": 14, "teams": ["Legia", "Gornik"], "home": "Legia"},
+    {"id": "TV19", "round": 15, "teams": ["Wisla", "Legia"], "home": "Wisla"}
+  ],
+  "security_pairs": [
+    {"id": "B1", "teams": ["Legia", "Polonia"]},
+    {"id": "B2", "teams": ["Wisla", "Cracovia"]},
+    {"id": "B3", "teams": ["LKS", "Widzew"]}
+  ],
+  "security_groups": [{"id": "G1", "teams": ["Gornik", "Piast", "Ruch"], "max_home": 2}],
+  "scored": ["L4"]
+}

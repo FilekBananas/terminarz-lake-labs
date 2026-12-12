@@ -1,0 +1,9 @@
+{
+  "test": "K18_02",
+  "condition": "K18",
+  "description": "Bez rozwiązania przy serii najwyżej 2: Polonia gra u siebie w kolejkach 4-5, więc w 3. kolejce gra u Legii; Legia grałaby wtedy u siebie trzeci raz z rzędu.",
+  "status": "INFEASIBLE_PROVEN",
+  "minimal_conflicts": [["TV1", "TV2", "TV3", "TV4", "TV5"]],
+  "minimal_conflicts_complete": true,
+  "generator": {"version": 1, "ortools": "9.15.6755"}
+}

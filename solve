@@ -1,0 +1,4 @@
+#!/bin/sh
+# Uruchomienie: ./solve --input data.json --output result.json
+DIR="$(cd "$(dirname "$0")" && pwd)"
+PYTHONPATH="$DIR${PYTHONPATH:+:$PYTHONPATH}" exec "${PYTHON:-python3}" -m solver "$@"

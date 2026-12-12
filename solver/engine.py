@@ -1,0 +1,198 @@
+"""Sterowanie rozwiązywaniem: fazy, limit czasu, zapis wyniku „w locie” i wyjaśnianie sprzeczności.
+
+Przebieg dla jednego testu:
+  1. Konstrukcja z tablic Bergera (`pattern.py`): w ułamku sekundy daje terminarz z minimalną
+     liczbą przerw, jeśli da się go dopasować do warunków. Sprawdzony niezależnie (`check.py`)
+     trafia od razu do pliku wyniku.
+  2. Pełny model CP-SAT (`rules.py`) z podpowiedzią z kroku 1 poprawia wynik (mniej przerw,
+     mniej zmian w K23) albo dowodzi, że terminarza nie ma.
+  3. Przy sprzeczności: nieredukowalny zbiór kolidujących warunków (K19, K20).
+
+Bezpieczeństwo wyniku (karta: fałszywa sprzeczność kosztuje punkty):
+- INFEASIBLE_PROVEN tylko po dowodzie CP-SAT dla warunków TWARDYCH. Warunki miękkie (K6–K8)
+  próbujemy spełnić, ale jeśli przez nie model jest sprzeczny, liczymy jeszcze raz bez nich.
+- Plik wyniku zmienia się tylko na lepszy i zawsze atomowo.
+"""
+from __future__ import annotations
+
+import time
+
+from ortools.sat.python import cp_model
+
+from .check import hard_violations, soft_ok
+from .construct import add_hint
+from .instance import Instance
+from .output import Writer, count_breaks, feasible_result
+from .pattern import pattern_schedule
+from .rules import BREAK_OBJECTIVES, SOFT, build
+
+
+class Incumbent:
+    """Najlepszy dotąd terminarz; do pliku trafia tylko poprawa."""
+
+    def __init__(self, inst: Instance, writer: Writer, soft: tuple[str, ...]):
+        self.inst, self.writer, self.soft = inst, writer, soft
+        self.want_breaks = any(c in BREAK_OBJECTIVES for c in inst.scored)
+        self.key = None
+        self.matches = None
+        self._pending = False
+        self._last_write = 0.0
+
+    def quality(self, matches) -> tuple:
+        inst = self.inst
+        soft = sum(soft_ok(inst, matches, c) for c in self.soft)
+        cost = 0
+        if inst.in_season:
+            cost += 1000 * len(set(inst.previous) - set(matches))
+        if self.want_breaks or inst.in_season:
+            cost += count_breaks(inst, matches) if self.want_breaks else 0
+        return soft, -cost
+
+    def offer(self, matches) -> bool:
+        key = self.quality(matches)
+        if self.key is not None and key <= self.key:
+            return False
+        self.key, self.matches, self._pending = key, matches, True
+        now = time.monotonic()
+        if now - self._last_write > 0.2:      # przy szybkich poprawkach nie piszemy co milisekundę
+            self.flush()
+        return True
+
+    def flush(self) -> None:
+        if self._pending:
+            self.writer.write(feasible_result(self.inst, self.matches))
+            self._pending = False
+            self._last_write = time.monotonic()
+
+
+class _Saver(cp_model.CpSolverSolutionCallback):
+    def __init__(self, lm, inc: Incumbent):
+        super().__init__()
+        self.lm, self.inc = lm, inc
+        self.found = False
+
+    def on_solution_callback(self) -> None:
+        self.found = True
+        self.inc.offer(self.lm.schedule(self.Value))
+
+
+def _objective(lm) -> None:
+    inst = lm.inst
+    terms = []
+    if inst.in_season:
+        # K23: jak najmniej meczów z inną kolejką albo innym gospodarzem niż poprzednio.
+        idx = lm.idx
+        changes = sum(1 - lm.host_expr(idx[h], idx[a], r - 1)
+                      for r, h, a in inst.previous if r > inst.played_rounds)
+        terms.append((1000, changes))
+    if any(c in BREAK_OBJECTIVES for c in inst.scored):
+        terms.append((1, lm.total_breaks()))
+    if terms:
+        lm.m.Minimize(sum(w * t for w, t in terms) if len(terms) > 1 else terms[0][1])
+
+
+def _hint(lm, seed) -> None:
+    """Podpowiedź: rozwiązanie z konstrukcji, poprzedni terminarz (K23) albo tablica Bergera."""
+    inst, idx = lm.inst, lm.idx
+    if inst.in_season:
+        on = {(idx[h], idx[a], r - 1) for r, h, a in inst.previous}
+    elif seed is not None:
+        on = {(i, j, r) for r, i, j in seed}
+    else:
+        add_hint(lm)
+        return
+    for k, v in lm.x.items():
+        lm.m.AddHint(v, 1 if k in on else 0)
+    if lm.bye:
+        playing = {(i, r) for (i, j, r) in on} | {(j, r) for (i, j, r) in on}
+        for (i, r), v in lm.bye.items():
+            lm.m.AddHint(v, 0 if (i, r) in playing else 1)
+
+
+def _season(inst: Instance, autumn) -> list[tuple[int, str, str]]:
+    """Mecze jesienne w indeksach -> cały sezon (z lustrem) w nazwach drużyn."""
+    T, L = inst.teams, inst.rounds_per_leg
+    out = [(r + 1, T[i], T[j]) for r, i, j in autumn]
+    if inst.mirrored:
+        out += [(r + 1 + L, T[j], T[i]) for r, i, j in autumn]
+    return sorted(out)
+
+
+def solve(inst: Instance, writer: Writer, deadline: float, workers: int = 8) -> str:
+    soft = tuple(c for c in inst.scored if c in SOFT)
+    inc = Incumbent(inst, writer, soft)
+
+    seed = None
+    if not inst.in_season:
+        budget = min(3.0, 0.15 * (deadline - time.monotonic()))
+        seed = pattern_schedule(inst, time.monotonic() + budget, workers=min(2, workers))
+        if seed is not None:
+            season = _season(inst, seed)
+            if not hard_violations(inst, season):
+                inc.offer(season)
+                inc.flush()
+            else:
+                seed = None
+
+    phases = [soft, ()] if soft else [()]
+    for k, s in enumerate(phases):
+        left = deadline - time.monotonic()
+        share = 0.5 if (k == 0 and len(phases) > 1) else 1.0
+        lm = build(inst, soft=s)
+        _objective(lm)
+        _hint(lm, seed)
+        solver = cp_model.CpSolver()
+        solver.parameters.max_time_in_seconds = max(0.05, left * share)
+        solver.parameters.num_workers = workers
+        cb = _Saver(lm, inc)
+        status = solver.Solve(lm.m, cb)
+        inc.flush()
+        if inc.matches is not None and (cb.found or not s):
+            return "FEASIBLE"
+        if status == cp_model.INFEASIBLE and not s:
+            writer.write({"status": "INFEASIBLE_PROVEN", "conflict": []})
+            conflict = explain_conflict(inst, deadline, workers)
+            writer.write({"status": "INFEASIBLE_PROVEN", "conflict": conflict})
+            return "INFEASIBLE_PROVEN"
+        # sprzeczność albo brak czasu z warunkami miękkimi: próbujemy bez nich
+    if inc.matches is not None:
+        return "FEASIBLE"
+    writer.write({"status": "UNKNOWN"})
+    return "UNKNOWN"
+
+
+def explain_conflict(inst: Instance, deadline: float, workers: int) -> list[str]:
+    """Nieredukowalny zbiór warunków, które razem są sprzeczne (K19, K20).
+
+    1) CP-SAT z założeniami podaje zbiór warunków wystarczający do sprzeczności.
+    2) Usuwamy po kolei każdy warunek; jeśli bez niego nadal jest sprzecznie, wyrzucamy go.
+       Warunek, bez którego terminarz istnieje, jest konieczny. Na końcu zostaje zbiór,
+       z którego nie da się nic usunąć (gdy starczy czasu).
+    """
+    lm = build(inst, guarded=True)
+    lits = lm.guards
+    if not lits:
+        return []
+    m = lm.m
+    m.AddAssumptions(list(lits.values()))
+    s = cp_model.CpSolver()
+    s.parameters.num_workers = 1  # rdzeń z założeń wymaga jednego wątku
+    s.parameters.max_time_in_seconds = max(0.05, (deadline - time.monotonic()) * 0.5)
+    if s.Solve(m) != cp_model.INFEASIBLE:
+        return []
+    core_idx = set(s.SufficientAssumptionsForInfeasibility())
+    keep = [cid for cid, lit in lits.items() if lit.Index() in core_idx]
+
+    for cid in list(keep):
+        left = deadline - time.monotonic()
+        if left < 0.05:
+            break
+        trial = [c for c in keep if c != cid]
+        m.ClearAssumptions()
+        m.AddAssumptions([lits[c] for c in trial])
+        t = cp_model.CpSolver()
+        t.parameters.num_workers = workers
+        t.parameters.max_time_in_seconds = max(0.05, min(left, 5.0))
+        if t.Solve(m) == cp_model.INFEASIBLE:
+            keep = trial
+    return keep

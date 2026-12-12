@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "teams": ["Widzew", "Motor", "Slask", "Resovia", "Polonia", "Znicz", "Legia", "Lech", "Stomil"],
+  "legs": 1,
+  "tv_picks": [
+    {"id": "TV0", "round": 6, "teams": ["Znicz", "Polonia"], "home": "Znicz"},
+    {"id": "TV1", "round": 2, "teams": ["Znicz", "Stomil"]},
+    {"id": "TV2", "round": 1, "teams": ["Stomil", "Widzew"], "home": "Stomil"},
+    {"id": "TV3", "round": 8, "teams": ["Znicz", "Lech"]},
+    {"id": "TV4", "round": 5, "teams": ["Widzew", "Polonia"], "home": "Widzew"},
+    {"id": "TV5", "round": 9, "teams": ["Legia", "Polonia"]},
+    {"id": "TV6", "round": 7, "teams": ["Resovia", "Widzew"], "home": "Resovia"},
+    {"id": "TV7", "round": 4, "teams": ["Resovia", "Legia"]}
+  ],
+  "security_pairs": [{"id": "B1", "teams": ["Polonia", "Legia"]}, {"id": "B2", "teams": ["Lech", "Widzew"]}],
+  "allow_byes": true,
+  "security_groups": [],
+  "max_streak": 3,
+  "scored": ["K4"],
+  "home_forbidden": [
+    {"id": "Z0", "team": "Widzew", "rounds": [9]},
+    {"id": "Z1", "team": "Legia", "rounds": [8]},
+    {"id": "Z2", "team": "Widzew", "rounds": [4]},
+    {"id": "Z3", "team": "Slask", "rounds": [5]},
+    {"id": "Z4", "team": "Stomil", "rounds": [6]},
+    {"id": "Z5", "team": "Widzew", "rounds": [1]},
+    {"id": "Z6", "team": "Polonia", "rounds": [4]},
+    {"id": "Z7", "team": "Legia", "rounds": [4]}
+  ],
+  "separated_matches": [{"id": "R1", "matches": [["Lech", "Motor"], ["Legia", "Polonia"]], "min_gap": 3}]
+}

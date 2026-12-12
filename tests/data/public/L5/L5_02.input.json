@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "teams": [
+    "Legia",
+    "Polonia",
+    "Wisla",
+    "Cracovia",
+    "LKS",
+    "Widzew",
+    "Gornik",
+    "Piast",
+    "Ruch",
+    "Lech",
+    "Rakow",
+    "Jagiellonia",
+    "Pogon",
+    "Slask",
+    "Zaglebie",
+    "Korona"
+  ],
+  "legs": 1,
+  "tv_picks": [
+    {"id": "TV1", "round": 1, "teams": ["Legia", "Polonia"], "home": "Legia"},
+    {"id": "TV2", "round": 2, "teams": ["Ruch", "Rakow"]},
+    {"id": "TV3", "round": 3, "teams": ["Zaglebie", "LKS"], "home": "LKS"},
+    {"id": "TV4", "round": 4, "teams": ["LKS", "Piast"], "home": "Piast"},
+    {"id": "TV5", "round": 5, "teams": ["Rakow", "Wisla"], "home": "Rakow"},
+    {"id": "TV6", "round": 6, "teams": ["Rakow", "Piast"]},
+    {"id": "TV7", "round": 7, "teams": ["Zaglebie", "Pogon"]},
+    {"id": "TV8", "round": 8, "teams": ["Korona", "Polonia"]},
+    {"id": "TV9", "round": 9, "teams": ["Gornik", "Rakow"]},
+    {"id": "TV10", "round": 10, "teams": ["Cracovia", "Polonia"], "home": "Polonia"},
+    {"id": "TV11", "round": 11, "teams": ["Lech", "Cracovia"]},
+    {"id": "TV12", "round": 12, "teams": ["Widzew", "Piast"], "home": "Piast"},
+    {"id": "TV13", "round": 13, "teams": ["Widzew", "Korona"]},
+    {"id": "TV14", "round": 14, "teams": ["Widzew", "Rakow"], "home": "Widzew"},
+    {"id": "TV15", "round": 15, "teams": ["Piast", "Zaglebie"], "home": "Piast"}
+  ],
+  "security_pairs": [
+    {"id": "B1", "teams": ["Legia", "Polonia"]},
+    {"id": "B2", "teams": ["Wisla", "Cracovia"]},
+    {"id": "B3", "teams": ["LKS", "Widzew"]}
+  ],
+  "scored": ["L5"]
+}

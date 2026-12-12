@@ -1,0 +1,9 @@
+{
+  "test": "K19_02",
+  "condition": "K19",
+  "description": "Bez rozwiązania; łańcuch: w 2. kolejce Jagiellonia może zagrać już tylko z Rakowem (z Legią, Lechem i Polonią gra w kolejkach 3-5, Wisla i Gornik oraz Pogon grają mecze telewizyjne). Wisla gra u siebie, więc przez parę bezpieczeństwa Rakow-Wisla gospodarzem jest Jagiellonia, która gra u siebie także w kolejkach 3-5.",
+  "status": "INFEASIBLE_PROVEN",
+  "minimal_conflicts": [["TV1", "TV2", "TV3", "TV4", "TV5", "B1"]],
+  "minimal_conflicts_complete": true,
+  "generator": {"version": 1, "ortools": "9.15.6755"}
+}

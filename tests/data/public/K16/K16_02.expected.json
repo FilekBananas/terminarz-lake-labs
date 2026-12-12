@@ -1,0 +1,9 @@
+{
+  "test": "K16_02",
+  "condition": "K16",
+  "description": "Bez rozwiązania: mecze Legia-Lech i Polonia-Wisla muszą być oddalone o 6 kolejek, czyli grane w kolejkach 1 i 7, a w 1. kolejce Legia i Wisla grają już mecze wybrane przez telewizję.",
+  "status": "INFEASIBLE_PROVEN",
+  "minimal_conflicts": [["TV1", "TV2", "R1"]],
+  "minimal_conflicts_complete": true,
+  "generator": {"version": 1, "ortools": "9.15.6755"}
+}

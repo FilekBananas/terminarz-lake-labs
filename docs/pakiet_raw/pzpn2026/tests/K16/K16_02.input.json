@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "teams": ["Legia", "Polonia", "Wisla", "Lech", "Rakow", "Jagiellonia", "Pogon", "Gornik"],
+  "legs": 1,
+  "tv_picks": [
+    {"id": "TV1", "round": 1, "teams": ["Legia", "Rakow"]},
+    {"id": "TV2", "round": 1, "teams": ["Wisla", "Pogon"]},
+    {"id": "TV3", "round": 4, "teams": ["Lech", "Gornik"]}
+  ],
+  "security_pairs": [{"id": "B1", "teams": ["Jagiellonia", "Gornik"]}],
+  "separated_matches": [{"id": "R1", "matches": [["Legia", "Lech"], ["Polonia", "Wisla"]], "min_gap": 6}],
+  "scored": ["K16"]
+}

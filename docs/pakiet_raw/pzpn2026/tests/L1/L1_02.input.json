@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "teams": [
+    "Legia",
+    "Polonia",
+    "Wisla",
+    "Cracovia",
+    "LKS",
+    "Widzew",
+    "Gornik",
+    "Piast",
+    "Ruch",
+    "Lech",
+    "Rakow",
+    "Jagiellonia",
+    "Pogon",
+    "Slask",
+    "Zaglebie",
+    "Korona"
+  ],
+  "legs": 1,
+  "tv_picks": [
+    {"id": "TV1", "round": 3, "teams": ["Slask", "Korona"]},
+    {"id": "TV2", "round": 9, "teams": ["Legia", "Widzew"]},
+    {"id": "TV3", "round": 9, "teams": ["Polonia", "Cracovia"]},
+    {"id": "TV4", "round": 9, "teams": ["Wisla", "LKS"]},
+    {"id": "TV5", "round": 9, "teams": ["Gornik", "Lech"]},
+    {"id": "TV6", "round": 9, "teams": ["Piast", "Rakow"]},
+    {"id": "TV7", "round": 9, "teams": ["Ruch", "Jagiellonia"]},
+    {"id": "TV8", "round": 9, "teams": ["Pogon", "Zaglebie"]}
+  ],
+  "security_pairs": [
+    {"id": "B1", "teams": ["Legia", "Polonia"]},
+    {"id": "B2", "teams": ["Wisla", "Cracovia"]},
+    {"id": "B3", "teams": ["LKS", "Widzew"]}
+  ],
+  "scored": ["L1"]
+}

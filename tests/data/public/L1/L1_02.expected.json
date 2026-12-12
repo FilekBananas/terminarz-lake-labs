@@ -1,0 +1,9 @@
+{
+  "test": "L1_02",
+  "condition": "L1",
+  "description": "Liga 16 drużyn bez rozwiązania: siedem meczów wybranych w 9. kolejce zostawia parę Slask-Korona, która musiałaby zagrać właśnie wtedy, a telewizja chce jej meczu w 3. kolejce.",
+  "status": "INFEASIBLE_PROVEN",
+  "minimal_conflicts": [["TV1", "TV2", "TV3", "TV4", "TV5", "TV6", "TV7", "TV8"]],
+  "minimal_conflicts_complete": true,
+  "generator": {"version": 1, "ortools": "9.15.6755"}
+}

@@ -1,0 +1,9 @@
+{
+  "test": "K13_02",
+  "condition": "K13",
+  "description": "Bez rozwiązania: Legia nie może grać u siebie w kolejkach 1, 2 i 4, a w 3. kolejce telewizja chce jej meczu u Polonii; Legia grałaby 4 razy z rzędu na wyjeździe.",
+  "status": "INFEASIBLE_PROVEN",
+  "minimal_conflicts": [["TV1", "Z1"]],
+  "minimal_conflicts_complete": true,
+  "generator": {"version": 1, "ortools": "9.15.6755"}
+}

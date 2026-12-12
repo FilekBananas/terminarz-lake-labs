@@ -1,0 +1,9 @@
+{
+  "test": "K17_02",
+  "condition": "K17",
+  "description": "Bez rozwiązania: dwie rundy i grupa trzech drużyn z limitem 1 gospodarza. Lustro odwraca gospodarzy, więc przy dwóch rundach limit musi wynosić co najmniej 2.",
+  "status": "INFEASIBLE_PROVEN",
+  "minimal_conflicts": [["G1"]],
+  "minimal_conflicts_complete": true,
+  "generator": {"version": 1, "ortools": "9.15.6755"}
+}
