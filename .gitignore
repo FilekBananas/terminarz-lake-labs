@@ -12,3 +12,8 @@ fuzz_failures/
 .pytest_cache/
 .openai_key
 .claude/
+api_*.txt
+ab_*.txt
+exp_*.txt
+bench*.txt
+quality_audit.txt
