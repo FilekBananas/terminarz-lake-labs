@@ -16,6 +16,7 @@ Endpointy:
     POST /api/repair             propozycja naprawy sprzeczności (K21): najmniej warunków do usunięcia
     POST /api/tv-slots           {"data", "teams": [A, B]} -> kolejki, w których telewizja może wybrać mecz A–B
     POST /api/chat               {"messages", "data", "result", "settings"} -> asystent operatora (model w chmurze)
+    POST /api/referees           {"data", "matches"} -> obsada sędziów: bez sędziów „u siebie”, najkrótsze dojazdy
 """
 from __future__ import annotations
 
@@ -244,6 +245,21 @@ def run_tv_slots(data: dict, teams: list[str], time_limit: float, workers: int) 
     return _finish(res, time_limit)
 
 
+def run_referees(body, workers: int) -> dict:
+    """Obsada sędziów do gotowego terminarza (dodatek z rozmowy z zespołem technicznym PZPN)."""
+    from solver.referees import assign_referees
+
+    if not isinstance(body, dict) or not isinstance(body.get("data"), dict) or not isinstance(body.get("matches"), list):
+        raise BadRequest("Wyślij kopertę {\"data\": {...}, \"matches\": [{round, home, away}, ...]}.")
+    for m in body["matches"]:
+        if not isinstance(m, dict) or not {"round", "home", "away"} <= set(m):
+            raise BadRequest("Każdy mecz musi mieć pola round, home, away.")
+    tl = body.get("time_limit", 5)
+    tl = float(tl) if isinstance(tl, (int, float)) and not isinstance(tl, bool) and 0 < tl <= 60 else 5.0
+    with _SOLVE_LOCK:
+        return assign_referees(body["data"], body["matches"], time_limit=tl, workers=workers)
+
+
 # ============================================================ HTTP
 class Handler(BaseHTTPRequestHandler):
     server_version = "TerminarzPZPN/1.0"
@@ -325,7 +341,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         path = urlparse(self.path).path
         routes = {"/api/solve": self._post_solve, "/api/repair": self._post_repair,
-                  "/api/tv-slots": self._post_tv_slots, "/api/chat": self._post_chat}
+                  "/api/tv-slots": self._post_tv_slots, "/api/chat": self._post_chat,
+                  "/api/referees": lambda body: run_referees(body, self.workers)}
         handler = routes.get(path)
         if handler is None:
             return self._error(404, f"Nie znaleziono: {path}")
