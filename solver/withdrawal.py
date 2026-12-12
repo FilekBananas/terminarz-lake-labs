@@ -153,3 +153,142 @@ def withdraw(data: dict, matches: list[dict], withdrawn: list[str], played_round
         "matches": schedule,
         "seconds": round(time.monotonic() - t0, 2),
     }
+
+
+def reschedule_min_changes(data: dict, withdrawn: list[str], played_rounds: int,
+                           time_limit: float = 60.0, workers: int = 8) -> dict:
+    """Wycofanie drużyn w trakcie sezonu z celem „jak najmniej zmian” (wariant K23).
+
+    Punkt odniesienia: `previous_schedule` z danych. Kolejki 1..played_rounds bez zmian; przyszłe mecze
+    wycofanych drużyn odwołane; każdy pozostały mecz może zmienić kolejkę i/lub gospodarza (jedna zmiana
+    na parę). Obowiązują wszystkie warunki z danych: wybory TV (stare i nowe), zakazy i nakazy gry u siebie,
+    mecze zakazane, pary i grupy bezpieczeństwa, mecze rozdzielone i limit serii (pauza przerywa serię)."""
+    t0 = time.monotonic()
+    W, p = set(withdrawn), int(played_rounds)
+    prev = sorted((int(g["round"]), g["home"], g["away"]) for g in data.get("previous_schedule") or [])
+    if not prev:
+        return {"status": "BAD_REQUEST", "summary": "Brak poprzedniego terminarza (previous_schedule)."}
+    R = max(r for r, _, _ in prev)
+    teams = list(data["teams"])
+    fixed = [g for g in prev if g[0] <= p]
+    future = [g for g in prev if g[0] > p and not ({g[1], g[2]} & W)]
+    cancelled = [g for g in prev if g[0] > p and ({g[1], g[2]} & W)]
+    rounds = list(range(p + 1, R + 1))
+    md = cp_model.CpModel()
+    # x[k, r, f]: mecz k w kolejce r; f=0 – gospodarz jak dawniej, f=1 – zamieniony
+    x = {(k, r, f): md.NewBoolVar("") for k in range(len(future)) for r in rounds for f in (0, 1)}
+    for k in range(len(future)):
+        md.AddExactlyOne([x[k, r, f] for r in rounds for f in (0, 1)])
+
+    def host_vars(team, r):
+        out = []
+        for k, (_, h, a) in enumerate(future):
+            if h == team:
+                out.append(x[k, r, 0])
+            elif a == team:
+                out.append(x[k, r, 1])
+        return out
+
+    def away_vars(team, r):
+        out = []
+        for k, (_, h, a) in enumerate(future):
+            if a == team:
+                out.append(x[k, r, 0])
+            elif h == team:
+                out.append(x[k, r, 1])
+        return out
+
+    stay = [t for t in teams if t not in W]
+    for t in stay:
+        for r in rounds:
+            md.AddAtMostOne(host_vars(t, r) + away_vars(t, r))
+    key = {frozenset((h, a)): k for k, (_, h, a) in enumerate(future)}
+    fixed_round = {frozenset((h, a)): r for r, h, a in fixed}
+    for it in (data.get("tv_picks") or []) + (data.get("new_tv_picks") or []):
+        pk = frozenset(it["teams"])
+        if pk in key:
+            k = key[pk]
+            _, h, _ = future[k]
+            for r in rounds:
+                for f in (0, 1):
+                    host = h if f == 0 else future[k][2]
+                    if r != it["round"] or (it.get("home") and host != it["home"]):
+                        md.Add(x[k, r, f] == 0)
+    for it in data.get("home_forbidden") or []:
+        for r in it["rounds"]:
+            if r > p and it["team"] not in W:
+                for v in host_vars(it["team"], r):
+                    md.Add(v == 0)
+    for it in data.get("home_required") or []:
+        for r in it["rounds"]:
+            if r > p and it["team"] not in W:
+                md.Add(sum(host_vars(it["team"], r)) == 1)
+    for it in data.get("forbidden_match") or []:
+        pk = frozenset(it["teams"])
+        if pk in key:
+            for r in it["rounds"]:
+                if r > p:
+                    md.Add(x[key[pk], r, 0] + x[key[pk], r, 1] == 0)
+    for it in (data.get("security_pairs") or []) + (data.get("security_groups") or []):
+        cap = it.get("max_home", 1)
+        for r in rounds:
+            md.Add(sum(v for t in it["teams"] if t not in W for v in host_vars(t, r)) <= cap)
+
+    def round_expr(pair):
+        pk = frozenset(pair)
+        if pk in key:
+            k = key[pk]
+            return sum(r * (x[k, r, 0] + x[k, r, 1]) for r in rounds)
+        return fixed_round.get(pk)
+
+    for it in data.get("separated_matches") or []:
+        a, b = (round_expr(m) for m in it["matches"])
+        if a is None or b is None:
+            continue
+        sel = md.NewBoolVar("")
+        md.Add(a - b >= it["min_gap"]).OnlyEnforceIf(sel)
+        md.Add(b - a >= it["min_gap"]).OnlyEnforceIf(sel.Not())
+    ms = int(data.get("max_streak", 3) or 3)
+    fh = {(t, r): 0 for t in stay for r in range(1, p + 1)}
+    fa = dict(fh)
+    for r, h, a in fixed:
+        if h in fh:
+            fh[h, r] = 1
+        if a in fa:
+            fa[a, r] = 1
+    for t in stay:
+        for s in range(1, R - ms + 1):
+            win = range(s, s + ms + 1)
+            if max(win) <= p:
+                continue
+            md.Add(sum(fh.get((t, r), 0) for r in win if r <= p)
+                   + sum(v for r in win if r > p for v in host_vars(t, r)) <= ms)
+            md.Add(sum(fa.get((t, r), 0) for r in win if r <= p)
+                   + sum(v for r in win if r > p for v in away_vars(t, r)) <= ms)
+    changes = sum(1 - x[k, g[0], 0] for k, g in enumerate(future))
+    md.Minimize(changes)
+    for (k, r, f), v in x.items():
+        md.AddHint(v, int(f == 0 and future[k][0] == r))
+    sv = cp_model.CpSolver()
+    sv.parameters.max_time_in_seconds = max(1.0, time_limit)
+    sv.parameters.num_workers = max(1, workers)
+    st = sv.Solve(md)
+    if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        return {"status": "INFEASIBLE" if st == cp_model.INFEASIBLE else "UNKNOWN",
+                "summary": "Nie znaleziono terminarza przy tych warunkach."}
+    out, moved = [], []
+    for k, (r0, h, a) in enumerate(future):
+        r1, f1 = next((r, f) for r in rounds for f in (0, 1) if sv.Value(x[k, r, f]))
+        hh, aa = (h, a) if f1 == 0 else (a, h)
+        out.append((r1, hh, aa))
+        if (r1, f1) != (r0, 0):
+            moved.append({"home": hh, "away": aa, "from_round": r0, "to_round": r1, "host_changed": f1 == 1})
+    n = len(moved)
+    proven = st == cp_model.OPTIMAL
+    summary = (f"Wycofanie po kolejce {p}: {' i '.join(withdrawn)}. Odwołane mecze: {len(cancelled)}; kolejki 1–{p} bez zmian. "
+               f"Reszta sezonu spełnia wszystkie warunki przy {n} zmienionych meczach"
+               + (" – to dowiedzione minimum." if proven else "."))
+    return {"status": "OPTIMAL" if proven else "FEASIBLE", "summary": summary, "changes": moved,
+            "cancelled": [{"round": r, "home": h, "away": a} for r, h, a in cancelled],
+            "matches": [{"round": r, "home": h, "away": a} for r, h, a in sorted(fixed + out)],
+            "seconds": round(time.monotonic() - t0, 2)}

@@ -65,3 +65,21 @@ def test_bad_requests():
     raw, orig = _league("L5_01")
     assert withdraw(raw, orig, ["Nikt"], 3)["status"] == "BAD_REQUEST"
     assert withdraw(raw, orig, ["Legia"], 99)["status"] == "BAD_REQUEST"
+
+
+def test_bonus_challenge_lech_withdraws_min_changes():
+    """Wyzwanie dodatkowe organizatorów (K23_02, Lech wycofany po 10. kolejce): cel ≤ 11 zmian,
+    wynik sprawdzany sprawdzarką z paczki organizatorów."""
+    import importlib.util
+    from solver.withdrawal import reschedule_min_changes
+    bonus = Path(__file__).parent.parent / "docs" / "bonus"
+    if not (bonus / "sprawdz.py").exists():
+        pytest.skip("brak paczki bonus")
+    spec = importlib.util.spec_from_file_location("sprawdz", bonus / "sprawdz.py")
+    sprawdz = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sprawdz)
+    data = json.loads((bonus / "bonus.input.json").read_text(encoding="utf-8"))
+    res = reschedule_min_changes(data, [data["withdrawn"]], data["played_rounds"], time_limit=30, workers=2)
+    assert res["status"] in ("OPTIMAL", "FEASIBLE")
+    changes = sprawdz.check(data, {"status": "FEASIBLE", "matches": res["matches"]})
+    assert changes == len(res["changes"]) and changes <= 11

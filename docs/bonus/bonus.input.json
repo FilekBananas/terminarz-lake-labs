@@ -1,0 +1,1803 @@
+{
+  "schema_version": "1.0",
+  "teams": [
+    "Lech",
+    "Wisla",
+    "Znicz",
+    "Chrobry",
+    "Pogon",
+    "Lechia",
+    "Slask",
+    "Odra",
+    "Warta",
+    "Arka",
+    "Resovia",
+    "Stal",
+    "Gornik",
+    "Legia",
+    "LKS",
+    "Rakow",
+    "Cracovia",
+    "Stomil",
+    "Radomiak",
+    "Polonia",
+    "Termalica",
+    "Widzew",
+    "Korona",
+    "Piast",
+    "Miedz"
+  ],
+  "legs": 1,
+  "tv_picks": [
+    {
+      "id": "TV0",
+      "round": 19,
+      "teams": [
+        "Wisla",
+        "Odra"
+      ],
+      "home": "Wisla"
+    },
+    {
+      "id": "TV1",
+      "round": 16,
+      "teams": [
+        "Gornik",
+        "Cracovia"
+      ]
+    },
+    {
+      "id": "TV2",
+      "round": 9,
+      "teams": [
+        "Polonia",
+        "Warta"
+      ],
+      "home": "Polonia"
+    },
+    {
+      "id": "TV3",
+      "round": 20,
+      "teams": [
+        "Stal",
+        "Lechia"
+      ]
+    },
+    {
+      "id": "TV4",
+      "round": 15,
+      "teams": [
+        "Slask",
+        "Miedz"
+      ],
+      "home": "Slask"
+    },
+    {
+      "id": "TV5",
+      "round": 2,
+      "teams": [
+        "Termalica",
+        "Piast"
+      ]
+    },
+    {
+      "id": "TV6",
+      "round": 18,
+      "teams": [
+        "LKS",
+        "Termalica"
+      ],
+      "home": "LKS"
+    },
+    {
+      "id": "TV7",
+      "round": 21,
+      "teams": [
+        "Radomiak",
+        "Piast"
+      ]
+    },
+    {
+      "id": "TV8",
+      "round": 18,
+      "teams": [
+        "Radomiak",
+        "Legia"
+      ],
+      "home": "Radomiak"
+    },
+    {
+      "id": "TV9",
+      "round": 10,
+      "teams": [
+        "Chrobry",
+        "Warta"
+      ]
+    },
+    {
+      "id": "TV10",
+      "round": 11,
+      "teams": [
+        "Lechia",
+        "Termalica"
+      ],
+      "home": "Lechia"
+    },
+    {
+      "id": "TV11",
+      "round": 5,
+      "teams": [
+        "Polonia",
+        "Legia"
+      ]
+    },
+    {
+      "id": "TV12",
+      "round": 25,
+      "teams": [
+        "Warta",
+        "Piast"
+      ],
+      "home": "Warta"
+    },
+    {
+      "id": "TV13",
+      "round": 4,
+      "teams": [
+        "Warta",
+        "LKS"
+      ]
+    },
+    {
+      "id": "TV14",
+      "round": 22,
+      "teams": [
+        "Piast",
+        "Gornik"
+      ],
+      "home": "Piast"
+    }
+  ],
+  "security_pairs": [
+    {
+      "id": "B1",
+      "teams": [
+        "Legia",
+        "Polonia"
+      ]
+    },
+    {
+      "id": "B2",
+      "teams": [
+        "Rakow",
+        "Termalica"
+      ]
+    },
+    {
+      "id": "B3",
+      "teams": [
+        "Odra",
+        "Stomil"
+      ]
+    },
+    {
+      "id": "B4",
+      "teams": [
+        "LKS",
+        "Arka"
+      ]
+    }
+  ],
+  "allow_byes": true,
+  "security_groups": [
+    {
+      "id": "G1",
+      "teams": [
+        "Wisla",
+        "Korona",
+        "Widzew",
+        "Piast"
+      ],
+      "max_home": 2
+    }
+  ],
+  "max_streak": 3,
+  "scored": [],
+  "home_forbidden": [
+    {
+      "id": "Z0",
+      "team": "Arka",
+      "rounds": [
+        14
+      ]
+    },
+    {
+      "id": "Z1",
+      "team": "Arka",
+      "rounds": [
+        9
+      ]
+    },
+    {
+      "id": "Z2",
+      "team": "Lech",
+      "rounds": [
+        22
+      ]
+    },
+    {
+      "id": "Z3",
+      "team": "Znicz",
+      "rounds": [
+        22
+      ]
+    },
+    {
+      "id": "Z4",
+      "team": "LKS",
+      "rounds": [
+        16
+      ]
+    },
+    {
+      "id": "Z5",
+      "team": "Stal",
+      "rounds": [
+        7
+      ]
+    },
+    {
+      "id": "Z6",
+      "team": "Lech",
+      "rounds": [
+        2
+      ]
+    },
+    {
+      "id": "Z7",
+      "team": "Piast",
+      "rounds": [
+        21
+      ]
+    },
+    {
+      "id": "Z99",
+      "team": "Resovia",
+      "rounds": [
+        13
+      ]
+    }
+  ],
+  "separated_matches": [
+    {
+      "id": "R1",
+      "matches": [
+        [
+          "Arka",
+          "Radomiak"
+        ],
+        [
+          "Korona",
+          "Legia"
+        ]
+      ],
+      "min_gap": 3
+    }
+  ],
+  "mode": "in_season",
+  "previous_schedule": [
+    {
+      "round": 1,
+      "home": "Znicz",
+      "away": "Resovia"
+    },
+    {
+      "round": 1,
+      "home": "Pogon",
+      "away": "Termalica"
+    },
+    {
+      "round": 1,
+      "home": "Odra",
+      "away": "Slask"
+    },
+    {
+      "round": 1,
+      "home": "Stal",
+      "away": "Legia"
+    },
+    {
+      "round": 1,
+      "home": "Gornik",
+      "away": "Arka"
+    },
+    {
+      "round": 1,
+      "home": "LKS",
+      "away": "Chrobry"
+    },
+    {
+      "round": 1,
+      "home": "Rakow",
+      "away": "Warta"
+    },
+    {
+      "round": 1,
+      "home": "Cracovia",
+      "away": "Wisla"
+    },
+    {
+      "round": 1,
+      "home": "Polonia",
+      "away": "Radomiak"
+    },
+    {
+      "round": 1,
+      "home": "Widzew",
+      "away": "Lechia"
+    },
+    {
+      "round": 1,
+      "home": "Korona",
+      "away": "Stomil"
+    },
+    {
+      "round": 1,
+      "home": "Miedz",
+      "away": "Piast"
+    },
+    {
+      "round": 2,
+      "home": "Wisla",
+      "away": "Chrobry"
+    },
+    {
+      "round": 2,
+      "home": "Znicz",
+      "away": "Widzew"
+    },
+    {
+      "round": 2,
+      "home": "Lechia",
+      "away": "Rakow"
+    },
+    {
+      "round": 2,
+      "home": "Slask",
+      "away": "Arka"
+    },
+    {
+      "round": 2,
+      "home": "Odra",
+      "away": "Polonia"
+    },
+    {
+      "round": 2,
+      "home": "Stal",
+      "away": "Warta"
+    },
+    {
+      "round": 2,
+      "home": "Legia",
+      "away": "Lech"
+    },
+    {
+      "round": 2,
+      "home": "LKS",
+      "away": "Gornik"
+    },
+    {
+      "round": 2,
+      "home": "Cracovia",
+      "away": "Korona"
+    },
+    {
+      "round": 2,
+      "home": "Radomiak",
+      "away": "Resovia"
+    },
+    {
+      "round": 2,
+      "home": "Termalica",
+      "away": "Piast"
+    },
+    {
+      "round": 2,
+      "home": "Miedz",
+      "away": "Stomil"
+    },
+    {
+      "round": 3,
+      "home": "Lech",
+      "away": "Slask"
+    },
+    {
+      "round": 3,
+      "home": "Znicz",
+      "away": "Arka"
+    },
+    {
+      "round": 3,
+      "home": "Chrobry",
+      "away": "Pogon"
+    },
+    {
+      "round": 3,
+      "home": "Lechia",
+      "away": "Stomil"
+    },
+    {
+      "round": 3,
+      "home": "Odra",
+      "away": "Rakow"
+    },
+    {
+      "round": 3,
+      "home": "Resovia",
+      "away": "Piast"
+    },
+    {
+      "round": 3,
+      "home": "Stal",
+      "away": "Wisla"
+    },
+    {
+      "round": 3,
+      "home": "Gornik",
+      "away": "Warta"
+    },
+    {
+      "round": 3,
+      "home": "Radomiak",
+      "away": "Cracovia"
+    },
+    {
+      "round": 3,
+      "home": "Polonia",
+      "away": "LKS"
+    },
+    {
+      "round": 3,
+      "home": "Termalica",
+      "away": "Legia"
+    },
+    {
+      "round": 3,
+      "home": "Widzew",
+      "away": "Miedz"
+    },
+    {
+      "round": 4,
+      "home": "Pogon",
+      "away": "Stal"
+    },
+    {
+      "round": 4,
+      "home": "Lechia",
+      "away": "Wisla"
+    },
+    {
+      "round": 4,
+      "home": "Slask",
+      "away": "Gornik"
+    },
+    {
+      "round": 4,
+      "home": "Warta",
+      "away": "LKS"
+    },
+    {
+      "round": 4,
+      "home": "Arka",
+      "away": "Lech"
+    },
+    {
+      "round": 4,
+      "home": "Resovia",
+      "away": "Rakow"
+    },
+    {
+      "round": 4,
+      "home": "Cracovia",
+      "away": "Widzew"
+    },
+    {
+      "round": 4,
+      "home": "Stomil",
+      "away": "Znicz"
+    },
+    {
+      "round": 4,
+      "home": "Radomiak",
+      "away": "Chrobry"
+    },
+    {
+      "round": 4,
+      "home": "Termalica",
+      "away": "Miedz"
+    },
+    {
+      "round": 4,
+      "home": "Korona",
+      "away": "Odra"
+    },
+    {
+      "round": 4,
+      "home": "Piast",
+      "away": "Legia"
+    },
+    {
+      "round": 5,
+      "home": "Lech",
+      "away": "Widzew"
+    },
+    {
+      "round": 5,
+      "home": "Wisla",
+      "away": "LKS"
+    },
+    {
+      "round": 5,
+      "home": "Znicz",
+      "away": "Miedz"
+    },
+    {
+      "round": 5,
+      "home": "Chrobry",
+      "away": "Arka"
+    },
+    {
+      "round": 5,
+      "home": "Odra",
+      "away": "Lechia"
+    },
+    {
+      "round": 5,
+      "home": "Warta",
+      "away": "Termalica"
+    },
+    {
+      "round": 5,
+      "home": "Resovia",
+      "away": "Slask"
+    },
+    {
+      "round": 5,
+      "home": "Gornik",
+      "away": "Stomil"
+    },
+    {
+      "round": 5,
+      "home": "Rakow",
+      "away": "Pogon"
+    },
+    {
+      "round": 5,
+      "home": "Cracovia",
+      "away": "Stal"
+    },
+    {
+      "round": 5,
+      "home": "Polonia",
+      "away": "Legia"
+    },
+    {
+      "round": 5,
+      "home": "Korona",
+      "away": "Piast"
+    },
+    {
+      "round": 6,
+      "home": "Wisla",
+      "away": "Stomil"
+    },
+    {
+      "round": 6,
+      "home": "Znicz",
+      "away": "Gornik"
+    },
+    {
+      "round": 6,
+      "home": "Chrobry",
+      "away": "Termalica"
+    },
+    {
+      "round": 6,
+      "home": "Pogon",
+      "away": "Korona"
+    },
+    {
+      "round": 6,
+      "home": "Slask",
+      "away": "Lechia"
+    },
+    {
+      "round": 6,
+      "home": "Odra",
+      "away": "Arka"
+    },
+    {
+      "round": 6,
+      "home": "Warta",
+      "away": "Cracovia"
+    },
+    {
+      "round": 6,
+      "home": "Stal",
+      "away": "Radomiak"
+    },
+    {
+      "round": 6,
+      "home": "LKS",
+      "away": "Resovia"
+    },
+    {
+      "round": 6,
+      "home": "Rakow",
+      "away": "Piast"
+    },
+    {
+      "round": 6,
+      "home": "Widzew",
+      "away": "Polonia"
+    },
+    {
+      "round": 6,
+      "home": "Miedz",
+      "away": "Lech"
+    },
+    {
+      "round": 7,
+      "home": "Lech",
+      "away": "Radomiak"
+    },
+    {
+      "round": 7,
+      "home": "Lechia",
+      "away": "Gornik"
+    },
+    {
+      "round": 7,
+      "home": "Slask",
+      "away": "Rakow"
+    },
+    {
+      "round": 7,
+      "home": "Arka",
+      "away": "Widzew"
+    },
+    {
+      "round": 7,
+      "home": "Resovia",
+      "away": "Warta"
+    },
+    {
+      "round": 7,
+      "home": "Cracovia",
+      "away": "LKS"
+    },
+    {
+      "round": 7,
+      "home": "Stomil",
+      "away": "Stal"
+    },
+    {
+      "round": 7,
+      "home": "Polonia",
+      "away": "Pogon"
+    },
+    {
+      "round": 7,
+      "home": "Termalica",
+      "away": "Odra"
+    },
+    {
+      "round": 7,
+      "home": "Korona",
+      "away": "Legia"
+    },
+    {
+      "round": 7,
+      "home": "Piast",
+      "away": "Chrobry"
+    },
+    {
+      "round": 7,
+      "home": "Miedz",
+      "away": "Wisla"
+    },
+    {
+      "round": 8,
+      "home": "Lech",
+      "away": "Wisla"
+    },
+    {
+      "round": 8,
+      "home": "Znicz",
+      "away": "Korona"
+    },
+    {
+      "round": 8,
+      "home": "Chrobry",
+      "away": "Polonia"
+    },
+    {
+      "round": 8,
+      "home": "Lechia",
+      "away": "LKS"
+    },
+    {
+      "round": 8,
+      "home": "Slask",
+      "away": "Piast"
+    },
+    {
+      "round": 8,
+      "home": "Odra",
+      "away": "Stal"
+    },
+    {
+      "round": 8,
+      "home": "Warta",
+      "away": "Radomiak"
+    },
+    {
+      "round": 8,
+      "home": "Arka",
+      "away": "Stomil"
+    },
+    {
+      "round": 8,
+      "home": "Legia",
+      "away": "Cracovia"
+    },
+    {
+      "round": 8,
+      "home": "Termalica",
+      "away": "Gornik"
+    },
+    {
+      "round": 8,
+      "home": "Widzew",
+      "away": "Rakow"
+    },
+    {
+      "round": 8,
+      "home": "Miedz",
+      "away": "Pogon"
+    },
+    {
+      "round": 9,
+      "home": "Lech",
+      "away": "Rakow"
+    },
+    {
+      "round": 9,
+      "home": "Znicz",
+      "away": "Slask"
+    },
+    {
+      "round": 9,
+      "home": "Pogon",
+      "away": "Widzew"
+    },
+    {
+      "round": 9,
+      "home": "Resovia",
+      "away": "Stal"
+    },
+    {
+      "round": 9,
+      "home": "Gornik",
+      "away": "Miedz"
+    },
+    {
+      "round": 9,
+      "home": "LKS",
+      "away": "Odra"
+    },
+    {
+      "round": 9,
+      "home": "Stomil",
+      "away": "Legia"
+    },
+    {
+      "round": 9,
+      "home": "Radomiak",
+      "away": "Lechia"
+    },
+    {
+      "round": 9,
+      "home": "Polonia",
+      "away": "Warta"
+    },
+    {
+      "round": 9,
+      "home": "Termalica",
+      "away": "Cracovia"
+    },
+    {
+      "round": 9,
+      "home": "Korona",
+      "away": "Chrobry"
+    },
+    {
+      "round": 9,
+      "home": "Piast",
+      "away": "Arka"
+    },
+    {
+      "round": 10,
+      "home": "Znicz",
+      "away": "Piast"
+    },
+    {
+      "round": 10,
+      "home": "Chrobry",
+      "away": "Warta"
+    },
+    {
+      "round": 10,
+      "home": "Pogon",
+      "away": "Slask"
+    },
+    {
+      "round": 10,
+      "home": "Odra",
+      "away": "Cracovia"
+    },
+    {
+      "round": 10,
+      "home": "Arka",
+      "away": "Radomiak"
+    },
+    {
+      "round": 10,
+      "home": "Resovia",
+      "away": "Termalica"
+    },
+    {
+      "round": 10,
+      "home": "Gornik",
+      "away": "Lech"
+    },
+    {
+      "round": 10,
+      "home": "Rakow",
+      "away": "Wisla"
+    },
+    {
+      "round": 10,
+      "home": "Polonia",
+      "away": "Stomil"
+    },
+    {
+      "round": 10,
+      "home": "Widzew",
+      "away": "Legia"
+    },
+    {
+      "round": 10,
+      "home": "Korona",
+      "away": "Lechia"
+    },
+    {
+      "round": 10,
+      "home": "Miedz",
+      "away": "LKS"
+    },
+    {
+      "round": 11,
+      "home": "Chrobry",
+      "away": "Widzew"
+    },
+    {
+      "round": 11,
+      "home": "Lechia",
+      "away": "Termalica"
+    },
+    {
+      "round": 11,
+      "home": "Slask",
+      "away": "Radomiak"
+    },
+    {
+      "round": 11,
+      "home": "Odra",
+      "away": "Znicz"
+    },
+    {
+      "round": 11,
+      "home": "Warta",
+      "away": "Legia"
+    },
+    {
+      "round": 11,
+      "home": "Arka",
+      "away": "Pogon"
+    },
+    {
+      "round": 11,
+      "home": "Stal",
+      "away": "Rakow"
+    },
+    {
+      "round": 11,
+      "home": "Gornik",
+      "away": "Wisla"
+    },
+    {
+      "round": 11,
+      "home": "Cracovia",
+      "away": "Lech"
+    },
+    {
+      "round": 11,
+      "home": "Polonia",
+      "away": "Miedz"
+    },
+    {
+      "round": 11,
+      "home": "Korona",
+      "away": "Resovia"
+    },
+    {
+      "round": 11,
+      "home": "Piast",
+      "away": "Stomil"
+    },
+    {
+      "round": 12,
+      "home": "Wisla",
+      "away": "Widzew"
+    },
+    {
+      "round": 12,
+      "home": "Chrobry",
+      "away": "Gornik"
+    },
+    {
+      "round": 12,
+      "home": "Pogon",
+      "away": "Lechia"
+    },
+    {
+      "round": 12,
+      "home": "Slask",
+      "away": "Polonia"
+    },
+    {
+      "round": 12,
+      "home": "Warta",
+      "away": "Odra"
+    },
+    {
+      "round": 12,
+      "home": "Resovia",
+      "away": "Arka"
+    },
+    {
+      "round": 12,
+      "home": "Stal",
+      "away": "Lech"
+    },
+    {
+      "round": 12,
+      "home": "Legia",
+      "away": "Znicz"
+    },
+    {
+      "round": 12,
+      "home": "Stomil",
+      "away": "Radomiak"
+    },
+    {
+      "round": 12,
+      "home": "Termalica",
+      "away": "Rakow"
+    },
+    {
+      "round": 12,
+      "home": "Piast",
+      "away": "LKS"
+    },
+    {
+      "round": 12,
+      "home": "Miedz",
+      "away": "Korona"
+    },
+    {
+      "round": 13,
+      "home": "Lech",
+      "away": "Polonia"
+    },
+    {
+      "round": 13,
+      "home": "Wisla",
+      "away": "Korona"
+    },
+    {
+      "round": 13,
+      "home": "Znicz",
+      "away": "Termalica"
+    },
+    {
+      "round": 13,
+      "home": "Pogon",
+      "away": "Warta"
+    },
+    {
+      "round": 13,
+      "home": "Lechia",
+      "away": "Piast"
+    },
+    {
+      "round": 13,
+      "home": "Arka",
+      "away": "Stal"
+    },
+    {
+      "round": 13,
+      "home": "Resovia",
+      "away": "Miedz"
+    },
+    {
+      "round": 13,
+      "home": "Legia",
+      "away": "Gornik"
+    },
+    {
+      "round": 13,
+      "home": "Rakow",
+      "away": "Cracovia"
+    },
+    {
+      "round": 13,
+      "home": "Stomil",
+      "away": "Slask"
+    },
+    {
+      "round": 13,
+      "home": "Radomiak",
+      "away": "Odra"
+    },
+    {
+      "round": 13,
+      "home": "Widzew",
+      "away": "LKS"
+    },
+    {
+      "round": 14,
+      "home": "Wisla",
+      "away": "Pogon"
+    },
+    {
+      "round": 14,
+      "home": "Znicz",
+      "away": "Lech"
+    },
+    {
+      "round": 14,
+      "home": "Chrobry",
+      "away": "Lechia"
+    },
+    {
+      "round": 14,
+      "home": "Slask",
+      "away": "Termalica"
+    },
+    {
+      "round": 14,
+      "home": "Odra",
+      "away": "Stomil"
+    },
+    {
+      "round": 14,
+      "home": "Warta",
+      "away": "Korona"
+    },
+    {
+      "round": 14,
+      "home": "Stal",
+      "away": "Polonia"
+    },
+    {
+      "round": 14,
+      "home": "Gornik",
+      "away": "Resovia"
+    },
+    {
+      "round": 14,
+      "home": "Legia",
+      "away": "Arka"
+    },
+    {
+      "round": 14,
+      "home": "LKS",
+      "away": "Rakow"
+    },
+    {
+      "round": 14,
+      "home": "Cracovia",
+      "away": "Piast"
+    },
+    {
+      "round": 14,
+      "home": "Miedz",
+      "away": "Radomiak"
+    },
+    {
+      "round": 15,
+      "home": "Lech",
+      "away": "Piast"
+    },
+    {
+      "round": 15,
+      "home": "Chrobry",
+      "away": "Rakow"
+    },
+    {
+      "round": 15,
+      "home": "Pogon",
+      "away": "Odra"
+    },
+    {
+      "round": 15,
+      "home": "Slask",
+      "away": "Miedz"
+    },
+    {
+      "round": 15,
+      "home": "Warta",
+      "away": "Znicz"
+    },
+    {
+      "round": 15,
+      "home": "Arka",
+      "away": "Cracovia"
+    },
+    {
+      "round": 15,
+      "home": "Resovia",
+      "away": "Legia"
+    },
+    {
+      "round": 15,
+      "home": "Stal",
+      "away": "Widzew"
+    },
+    {
+      "round": 15,
+      "home": "Gornik",
+      "away": "Radomiak"
+    },
+    {
+      "round": 15,
+      "home": "Polonia",
+      "away": "Lechia"
+    },
+    {
+      "round": 15,
+      "home": "Termalica",
+      "away": "Wisla"
+    },
+    {
+      "round": 15,
+      "home": "Korona",
+      "away": "LKS"
+    },
+    {
+      "round": 16,
+      "home": "Lech",
+      "away": "Korona"
+    },
+    {
+      "round": 16,
+      "home": "Znicz",
+      "away": "LKS"
+    },
+    {
+      "round": 16,
+      "home": "Chrobry",
+      "away": "Odra"
+    },
+    {
+      "round": 16,
+      "home": "Slask",
+      "away": "Widzew"
+    },
+    {
+      "round": 16,
+      "home": "Warta",
+      "away": "Stomil"
+    },
+    {
+      "round": 16,
+      "home": "Arka",
+      "away": "Wisla"
+    },
+    {
+      "round": 16,
+      "home": "Resovia",
+      "away": "Polonia"
+    },
+    {
+      "round": 16,
+      "home": "Gornik",
+      "away": "Cracovia"
+    },
+    {
+      "round": 16,
+      "home": "Legia",
+      "away": "Lechia"
+    },
+    {
+      "round": 16,
+      "home": "Termalica",
+      "away": "Radomiak"
+    },
+    {
+      "round": 16,
+      "home": "Piast",
+      "away": "Pogon"
+    },
+    {
+      "round": 16,
+      "home": "Miedz",
+      "away": "Stal"
+    },
+    {
+      "round": 17,
+      "home": "Lech",
+      "away": "Chrobry"
+    },
+    {
+      "round": 17,
+      "home": "Wisla",
+      "away": "Slask"
+    },
+    {
+      "round": 17,
+      "home": "Znicz",
+      "away": "Stal"
+    },
+    {
+      "round": 17,
+      "home": "Pogon",
+      "away": "Stomil"
+    },
+    {
+      "round": 17,
+      "home": "Lechia",
+      "away": "Warta"
+    },
+    {
+      "round": 17,
+      "home": "Arka",
+      "away": "LKS"
+    },
+    {
+      "round": 17,
+      "home": "Legia",
+      "away": "Rakow"
+    },
+    {
+      "round": 17,
+      "home": "Cracovia",
+      "away": "Resovia"
+    },
+    {
+      "round": 17,
+      "home": "Radomiak",
+      "away": "Korona"
+    },
+    {
+      "round": 17,
+      "home": "Termalica",
+      "away": "Polonia"
+    },
+    {
+      "round": 17,
+      "home": "Widzew",
+      "away": "Piast"
+    },
+    {
+      "round": 17,
+      "home": "Miedz",
+      "away": "Odra"
+    },
+    {
+      "round": 18,
+      "home": "Chrobry",
+      "away": "Slask"
+    },
+    {
+      "round": 18,
+      "home": "Pogon",
+      "away": "Resovia"
+    },
+    {
+      "round": 18,
+      "home": "Lechia",
+      "away": "Znicz"
+    },
+    {
+      "round": 18,
+      "home": "Odra",
+      "away": "Widzew"
+    },
+    {
+      "round": 18,
+      "home": "Warta",
+      "away": "Lech"
+    },
+    {
+      "round": 18,
+      "home": "Stal",
+      "away": "Gornik"
+    },
+    {
+      "round": 18,
+      "home": "LKS",
+      "away": "Termalica"
+    },
+    {
+      "round": 18,
+      "home": "Rakow",
+      "away": "Korona"
+    },
+    {
+      "round": 18,
+      "home": "Cracovia",
+      "away": "Stomil"
+    },
+    {
+      "round": 18,
+      "home": "Radomiak",
+      "away": "Legia"
+    },
+    {
+      "round": 18,
+      "home": "Polonia",
+      "away": "Arka"
+    },
+    {
+      "round": 18,
+      "home": "Piast",
+      "away": "Wisla"
+    },
+    {
+      "round": 19,
+      "home": "Wisla",
+      "away": "Odra"
+    },
+    {
+      "round": 19,
+      "home": "Znicz",
+      "away": "Pogon"
+    },
+    {
+      "round": 19,
+      "home": "Chrobry",
+      "away": "Cracovia"
+    },
+    {
+      "round": 19,
+      "home": "Slask",
+      "away": "Legia"
+    },
+    {
+      "round": 19,
+      "home": "Resovia",
+      "away": "Lech"
+    },
+    {
+      "round": 19,
+      "home": "Gornik",
+      "away": "Widzew"
+    },
+    {
+      "round": 19,
+      "home": "LKS",
+      "away": "Radomiak"
+    },
+    {
+      "round": 19,
+      "home": "Stomil",
+      "away": "Rakow"
+    },
+    {
+      "round": 19,
+      "home": "Polonia",
+      "away": "Piast"
+    },
+    {
+      "round": 19,
+      "home": "Termalica",
+      "away": "Stal"
+    },
+    {
+      "round": 19,
+      "home": "Korona",
+      "away": "Arka"
+    },
+    {
+      "round": 19,
+      "home": "Miedz",
+      "away": "Warta"
+    },
+    {
+      "round": 20,
+      "home": "Lech",
+      "away": "LKS"
+    },
+    {
+      "round": 20,
+      "home": "Znicz",
+      "away": "Chrobry"
+    },
+    {
+      "round": 20,
+      "home": "Pogon",
+      "away": "Cracovia"
+    },
+    {
+      "round": 20,
+      "home": "Slask",
+      "away": "Korona"
+    },
+    {
+      "round": 20,
+      "home": "Resovia",
+      "away": "Wisla"
+    },
+    {
+      "round": 20,
+      "home": "Stal",
+      "away": "Lechia"
+    },
+    {
+      "round": 20,
+      "home": "Gornik",
+      "away": "Polonia"
+    },
+    {
+      "round": 20,
+      "home": "Legia",
+      "away": "Miedz"
+    },
+    {
+      "round": 20,
+      "home": "Rakow",
+      "away": "Arka"
+    },
+    {
+      "round": 20,
+      "home": "Stomil",
+      "away": "Termalica"
+    },
+    {
+      "round": 20,
+      "home": "Widzew",
+      "away": "Radomiak"
+    },
+    {
+      "round": 20,
+      "home": "Piast",
+      "away": "Odra"
+    },
+    {
+      "round": 21,
+      "home": "Wisla",
+      "away": "Polonia"
+    },
+    {
+      "round": 21,
+      "home": "Chrobry",
+      "away": "Stal"
+    },
+    {
+      "round": 21,
+      "home": "Pogon",
+      "away": "Legia"
+    },
+    {
+      "round": 21,
+      "home": "Lechia",
+      "away": "Resovia"
+    },
+    {
+      "round": 21,
+      "home": "Slask",
+      "away": "LKS"
+    },
+    {
+      "round": 21,
+      "home": "Arka",
+      "away": "Warta"
+    },
+    {
+      "round": 21,
+      "home": "Gornik",
+      "away": "Odra"
+    },
+    {
+      "round": 21,
+      "home": "Rakow",
+      "away": "Znicz"
+    },
+    {
+      "round": 21,
+      "home": "Cracovia",
+      "away": "Miedz"
+    },
+    {
+      "round": 21,
+      "home": "Stomil",
+      "away": "Lech"
+    },
+    {
+      "round": 21,
+      "home": "Radomiak",
+      "away": "Piast"
+    },
+    {
+      "round": 21,
+      "home": "Korona",
+      "away": "Widzew"
+    },
+    {
+      "round": 22,
+      "home": "Lechia",
+      "away": "Arka"
+    },
+    {
+      "round": 22,
+      "home": "Odra",
+      "away": "Lech"
+    },
+    {
+      "round": 22,
+      "home": "Warta",
+      "away": "Wisla"
+    },
+    {
+      "round": 22,
+      "home": "Resovia",
+      "away": "Stomil"
+    },
+    {
+      "round": 22,
+      "home": "Stal",
+      "away": "Korona"
+    },
+    {
+      "round": 22,
+      "home": "LKS",
+      "away": "Legia"
+    },
+    {
+      "round": 22,
+      "home": "Cracovia",
+      "away": "Znicz"
+    },
+    {
+      "round": 22,
+      "home": "Radomiak",
+      "away": "Pogon"
+    },
+    {
+      "round": 22,
+      "home": "Polonia",
+      "away": "Rakow"
+    },
+    {
+      "round": 22,
+      "home": "Termalica",
+      "away": "Widzew"
+    },
+    {
+      "round": 22,
+      "home": "Piast",
+      "away": "Gornik"
+    },
+    {
+      "round": 22,
+      "home": "Miedz",
+      "away": "Chrobry"
+    },
+    {
+      "round": 23,
+      "home": "Znicz",
+      "away": "Polonia"
+    },
+    {
+      "round": 23,
+      "home": "Pogon",
+      "away": "Lech"
+    },
+    {
+      "round": 23,
+      "home": "Lechia",
+      "away": "Cracovia"
+    },
+    {
+      "round": 23,
+      "home": "Warta",
+      "away": "Slask"
+    },
+    {
+      "round": 23,
+      "home": "Arka",
+      "away": "Miedz"
+    },
+    {
+      "round": 23,
+      "home": "Resovia",
+      "away": "Widzew"
+    },
+    {
+      "round": 23,
+      "home": "Gornik",
+      "away": "Rakow"
+    },
+    {
+      "round": 23,
+      "home": "Legia",
+      "away": "Chrobry"
+    },
+    {
+      "round": 23,
+      "home": "Stomil",
+      "away": "LKS"
+    },
+    {
+      "round": 23,
+      "home": "Radomiak",
+      "away": "Wisla"
+    },
+    {
+      "round": 23,
+      "home": "Korona",
+      "away": "Termalica"
+    },
+    {
+      "round": 23,
+      "home": "Piast",
+      "away": "Stal"
+    },
+    {
+      "round": 24,
+      "home": "Lech",
+      "away": "Lechia"
+    },
+    {
+      "round": 24,
+      "home": "Wisla",
+      "away": "Legia"
+    },
+    {
+      "round": 24,
+      "home": "Znicz",
+      "away": "Radomiak"
+    },
+    {
+      "round": 24,
+      "home": "Resovia",
+      "away": "Odra"
+    },
+    {
+      "round": 24,
+      "home": "Stal",
+      "away": "Slask"
+    },
+    {
+      "round": 24,
+      "home": "Gornik",
+      "away": "Korona"
+    },
+    {
+      "round": 24,
+      "home": "LKS",
+      "away": "Pogon"
+    },
+    {
+      "round": 24,
+      "home": "Cracovia",
+      "away": "Polonia"
+    },
+    {
+      "round": 24,
+      "home": "Stomil",
+      "away": "Chrobry"
+    },
+    {
+      "round": 24,
+      "home": "Termalica",
+      "away": "Arka"
+    },
+    {
+      "round": 24,
+      "home": "Widzew",
+      "away": "Warta"
+    },
+    {
+      "round": 24,
+      "home": "Miedz",
+      "away": "Rakow"
+    },
+    {
+      "round": 25,
+      "home": "Lech",
+      "away": "Termalica"
+    },
+    {
+      "round": 25,
+      "home": "Znicz",
+      "away": "Wisla"
+    },
+    {
+      "round": 25,
+      "home": "Chrobry",
+      "away": "Resovia"
+    },
+    {
+      "round": 25,
+      "home": "Lechia",
+      "away": "Miedz"
+    },
+    {
+      "round": 25,
+      "home": "Slask",
+      "away": "Cracovia"
+    },
+    {
+      "round": 25,
+      "home": "Odra",
+      "away": "Legia"
+    },
+    {
+      "round": 25,
+      "home": "Warta",
+      "away": "Piast"
+    },
+    {
+      "round": 25,
+      "home": "Stal",
+      "away": "LKS"
+    },
+    {
+      "round": 25,
+      "home": "Gornik",
+      "away": "Pogon"
+    },
+    {
+      "round": 25,
+      "home": "Rakow",
+      "away": "Radomiak"
+    },
+    {
+      "round": 25,
+      "home": "Widzew",
+      "away": "Stomil"
+    },
+    {
+      "round": 25,
+      "home": "Korona",
+      "away": "Polonia"
+    }
+  ],
+  "played_rounds": 10,
+  "new_tv_picks": [
+    {
+      "id": "TV99",
+      "round": 13,
+      "teams": [
+        "Arka",
+        "LKS"
+      ],
+      "home": "Arka"
+    }
+  ],
+  "withdrawn": "Lech"
+}
