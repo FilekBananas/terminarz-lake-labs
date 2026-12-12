@@ -35,12 +35,15 @@ def available_cpus() -> int:
     return cpus
 
 
-def default_workers() -> int:
-    """Wątki CP-SAT: tyle, ile rdzeni (pomiar: na 2 rdzeniach 8 wątków daje gorsze wyniki), 2–8."""
+def default_workers(limit: float = 20.0) -> int:
+    """Wątki CP-SAT: tyle, ile rdzeni, 2–8. Przy długim limicie (60 s, liga 16 drużyn z L5)
+    dwa razy więcej. Pomiar w kontenerze z 2 rdzeniami (tools/bench_docker.py, 2 powtórzenia):
+    L5_02 – 2 wątki 22–24 przerwy, 4 wątki 16 (cel jury); K3_02 i K23_02 – 2 wątki wyraźnie lepsze."""
     env = os.environ.get("SOLVER_WORKERS")
     if env:
         return max(1, int(env))
-    return max(2, min(8, available_cpus()))
+    cpus = max(2, min(8, available_cpus()))
+    return min(8, 2 * cpus) if limit >= 60 else cpus
 
 
 def default_time_limit(inst) -> float:
@@ -76,7 +79,7 @@ def main(argv=None) -> int:
     writer.write({"status": "UNKNOWN"})  # plik istnieje od początku
 
     from .engine import solve  # import OR-Tools dopiero tutaj (INVALID_INPUT odpowiada od razu)
-    status = solve(inst, writer, deadline, workers=args.workers or default_workers())
+    status = solve(inst, writer, deadline, workers=args.workers or default_workers(limit))
     print(f"{status} in {time.monotonic() - T0:.2f} s", file=sys.stderr)
     return 0
 

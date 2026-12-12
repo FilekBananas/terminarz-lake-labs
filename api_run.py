@@ -46,8 +46,9 @@ def call(path: str, method: str = "GET", body: bytes | None = None) -> dict:
     raise SystemExit("API ciągle odpowiada 429")
 
 
-def run_once(kind: str) -> dict:
-    task = call(f"/task?{urllib.parse.urlencode({'kind': kind})}")
+def run_once(kind: str, test: str | None = None) -> dict:
+    q = {"kind": kind, **({"test": test} if test else {})}
+    task = call(f"/task?{urllib.parse.urlencode(q)}")
     t0 = time.time()
     with tempfile.TemporaryDirectory() as d:
         inp, out = Path(d) / "data.json", Path(d) / "result.json"
@@ -77,11 +78,20 @@ def main(argv):
         k = argv.index("--repeat")
         repeat = int(argv[k + 1])
         argv = argv[:k] + argv[k + 2:]
-    kinds = list(call("/kinds")) if argv == ["all"] else argv
-    for _ in range(repeat):
-        for kind in kinds:
-            run_once(kind)
-            time.sleep(2.2)  # średnio 1 zapytanie na sekundę
+    if argv and argv[0] == "sweep":   # każdy nazwany test z puli: <rodzaj>_p01..pNN
+        kinds = call("/kinds")
+        wanted = argv[1:] or list(kinds)
+        for _ in range(repeat):
+            for kind in wanted:
+                for i in range(1, kinds[kind] + 1):
+                    run_once(kind, f"{kind}_p{i:02d}")
+                    time.sleep(2.2)
+    else:
+        kinds = list(call("/kinds")) if argv == ["all"] else argv
+        for _ in range(repeat):
+            for kind in kinds:
+                run_once(kind)
+                time.sleep(2.2)  # średnio 1 zapytanie na sekundę
     st = call("/status")
     print(f"flaga: {st.get('flag')}  punkty: {st.get('points_preview')} (bez flagi: {st.get('points_without_flag')})")
 
