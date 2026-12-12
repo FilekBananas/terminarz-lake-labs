@@ -84,7 +84,7 @@ def main(argv=None) -> int:
     # Na wolniejszej (np. u jury) zostawiamy proporcjonalnie większy zapas na start kontenera,
     # budowę modelu i zapis wyniku; na szybszej więcej czasu idzie na liczenie.
     t_ready = time.monotonic() - T0
-    margin = min(0.45 * limit, 1.5 + 0.07 * limit + 2.5 * t_ready)
+    margin = min(0.25 * limit, 1.5 + 0.07 * limit + 2.5 * t_ready)
     deadline = T0 + limit - margin
     workers = args.workers or default_workers(limit)
     print(f"plan: limit {limit:.0f} s, zapas {margin:.1f} s (start {t_ready:.2f} s), wątki {workers}, "
