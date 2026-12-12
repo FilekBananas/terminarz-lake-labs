@@ -83,8 +83,8 @@ def main(argv):
         argv = argv[:k] + argv[k + 2:]
     if argv and argv[0] == "sweep":   # każdy nazwany test z puli: <rodzaj>_p01..pNN
         kinds = call("/kinds")
-        wanted = argv[1:] or list(kinds)
-        done = call("/status").get("tests", {})
+        wanted = [a for a in argv[1:] if not a.startswith("--")] or list(kinds)
+        done = {} if "--fresh" in sys.argv else call("/status").get("tests", {})  # --fresh: bez pomijania
         for _ in range(repeat):
             for kind in wanted:
                 for i in range(1, kinds[kind] + 1):

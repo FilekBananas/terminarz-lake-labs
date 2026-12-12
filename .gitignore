@@ -10,3 +10,4 @@ fuzz_*.txt
 fuzz_continuous.log
 fuzz_failures/
 .pytest_cache/
+.openai_key

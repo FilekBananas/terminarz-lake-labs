@@ -49,150 +49,96 @@
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
     <symbol id="i-season" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.2"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15.5h4.5M12 13l2.5 2.5L12 18"/></symbol>
     <symbol id="i-report" viewBox="0 0 24 24"><path d="M14 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M8 12h8M5 8.5 2.5 12 5 15.5M19 8.5l2.5 3.5-2.5 3.5"/></symbol>
   </defs>
 </svg>
 
+<!-- ================================================================ NAGŁÓWEK: tytuł i wybór ligi -->
 <header class="app-header">
   <div class="brand">
     <span class="logo" aria-hidden="true">
       <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="currentColor"/><rect x="7" y="9" width="18" height="16" rx="2.5" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M7 14h18M12 6v6M20 6v6" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
     </span>
-    <div>
-      <h1>Terminarz ligi</h1>
-      <p class="tagline">Panel operatora: wybory telewizji, bezpieczeństwo, przeliczenie i eksport terminarza</p>
-    </div>
+    <h1>Terminarz ligi</h1>
   </div>
-  <div class="header-meta" id="source-label"></div>
+  <div class="league-picker">
+    <label class="sr-only" for="example-select">Liga (test jawny z pakietu)</label>
+    <select id="example-select" title="Wybierz ligę (test jawny z pakietu)"><option value="">Wczytywanie listy…</option></select>
+    <span class="tip tip-right" id="example-tip" tabindex="0" data-tip="Wybierz ligę z testów jawnych albo wczytaj własny plik JSON (przycisk obok albo przeciągnięcie pliku na okno).">?</span>
+    <label class="icon-btn file-btn" title="Wczytaj własny plik JSON (albo upuść plik na okno)">
+      <input type="file" id="file-input" accept=".json,application/json" hidden>
+      <svg class="ico"><use href="#i-upload"/></svg>
+      <span class="sr-only">Wczytaj plik JSON</span>
+    </label>
+  </div>
 </header>
 
 <main class="layout">
-  <!-- ================================================================ DANE -->
-  <aside class="data-pane" id="data-pane" aria-label="Dane">
+  <!-- ================================================================ ŻYCZENIA I OGRANICZENIA -->
+  <aside class="data-pane" id="data-pane" aria-label="Życzenia i ograniczenia">
+    <div class="pane-head">
+      <h2>Życzenia i ograniczenia</h2>
+      <span class="tip tip-right" tabindex="0" data-tip="Wybory telewizji i wymogi bezpieczeństwa, które terminarz musi spełnić. Kliknij pozycję, aby ją zmienić; kosz usuwa ją z danych.">?</span>
+    </div>
     <div class="pane-scroll">
-      <section class="block">
-        <div class="block-head">
-          <h2>Dane</h2>
-        </div>
-        <label class="field">
-          <span class="field-label">Przykład z pakietu (test jawny)</span>
-          <select id="example-select"><option value="">Wczytywanie listy…</option></select>
-        </label>
-        <div class="file-row">
-          <label class="btn btn-secondary file-btn">
-            <input type="file" id="file-input" accept=".json,application/json" hidden>
-            <svg class="ico"><use href="#i-upload"/></svg>
-            Wczytaj plik JSON
-          </label>
-          <span class="drop-hint">albo upuść plik w tym panelu</span>
-        </div>
-        <p class="example-desc" id="example-desc"></p>
-        <div class="league" id="league-summary"></div>
-      </section>
-
       <section class="block" id="tv-block">
         <div class="block-head">
-          <h2>
-            <span class="kind-ico kind-tv"><svg class="ico"><use href="#i-tv"/></svg></span>
-            Wybory telewizji
-            <span class="tip" tabindex="0" data-tip="Mecz, który telewizja chce pokazać w danej kolejce. Gospodarz jest opcjonalny: bez niego mecz może się odbyć u którejkolwiek z drużyn.">?</span>
-          </h2>
-          <div class="head-actions">
-            <button class="btn btn-small btn-ghost" id="slots-open-btn" data-action="slots-open" title="Gdzie telewizja może wybrać mecz dwóch drużyn?">
-              <svg class="ico"><use href="#i-grid"/></svg>Możliwe kolejki
-            </button>
-            <button class="btn btn-small btn-secondary" data-action="add-row" data-field="tv_picks">
-              <svg class="ico"><use href="#i-plus"/></svg>Dodaj
-            </button>
-          </div>
+          <h3><span class="kind-ico kind-tv"><svg class="ico"><use href="#i-tv"/></svg></span>Wybory telewizji<span class="count" id="tv-count"></span></h3>
+          <span class="tip tip-right" tabindex="0" data-tip="Mecz, który telewizja chce pokazać w danej kolejce. Gospodarz jest opcjonalny: „dowolny” oznacza mecz u którejkolwiek z drużyn.">?</span>
         </div>
-        <div class="slots-tool" id="slots-tool" hidden></div>
-        <div id="editor-tv_picks"></div>
-        <div id="editor-new_tv_picks-wrap" hidden>
-          <div class="block-head sub">
-            <h3>Nowe wybory w trakcie sezonu</h3>
-            <button class="btn btn-small btn-secondary" data-action="add-row" data-field="new_tv_picks">
-              <svg class="ico"><use href="#i-plus"/></svg>Dodaj
-            </button>
-          </div>
-          <div id="editor-new_tv_picks"></div>
-        </div>
+        <ul class="wish-list" id="tv-list"></ul>
+        <button class="btn btn-add" data-action="pick-new"><svg class="ico"><use href="#i-plus"/></svg>Dodaj wybór TV</button>
       </section>
 
       <section class="block" id="pairs-block">
         <div class="block-head">
-          <h2>
-            <span class="kind-ico kind-shield"><svg class="ico"><use href="#i-shield"/></svg></span>
-            Pary bezpieczeństwa
-            <span class="tip" tabindex="0" data-tip="Dwie drużyny (np. z jednego miasta), które nie mogą być gospodarzami w tej samej kolejce. Mogą grać ze sobą i mogą obie grać na wyjeździe.">?</span>
-          </h2>
-          <button class="btn btn-small btn-secondary" data-action="add-row" data-field="security_pairs">
-            <svg class="ico"><use href="#i-plus"/></svg>Dodaj
-          </button>
+          <h3><span class="kind-ico kind-shield"><svg class="ico"><use href="#i-shield"/></svg></span>Pary bezpieczeństwa<span class="count" id="pairs-count"></span></h3>
+          <span class="tip tip-right" tabindex="0" data-tip="Dwie drużyny (np. z jednego miasta), które nie mogą być gospodarzami w tej samej kolejce. Mogą grać ze sobą i mogą obie grać na wyjeździe.">?</span>
         </div>
-        <div id="editor-security_pairs"></div>
+        <ul class="chip-list" id="pairs-list"></ul>
+        <button class="btn btn-add" data-action="pair-new"><svg class="ico"><use href="#i-plus"/></svg>Dodaj parę</button>
       </section>
 
-      <section class="block" id="other-block" hidden>
-        <div class="block-head">
-          <h2>
-            <span class="kind-ico"><svg class="ico"><use href="#i-file"/></svg></span>
-            Pozostałe warunki
-            <span class="tip" tabindex="0" data-tip="Warunki z danych testu, których nie edytujemy w tabelach (zakazy i nakazy gry u siebie, mecze zakazane i rozdzielone, grupy bezpieczeństwa). Można je usunąć albo zmienić w surowym JSON.">?</span>
-          </h2>
-        </div>
+      <details class="block fold" id="other-block">
+        <summary><span class="kind-ico"><svg class="ico"><use href="#i-file"/></svg></span>Inne ograniczenia<span class="count" id="other-count"></span><svg class="ico chev"><use href="#i-chev-down"/></svg></summary>
         <ul class="other-list" id="other-list"></ul>
-      </section>
+      </details>
 
-      <details class="block raw-json" id="raw-json">
-        <summary>
-          <svg class="ico"><use href="#i-code"/></svg>
-          Surowe dane JSON
-          <span class="dirty-flag" id="json-dirty" hidden>niezastosowane zmiany</span>
-        </summary>
-        <textarea id="json-text" spellcheck="false" aria-label="Dane testu w formacie JSON"></textarea>
-        <div class="raw-json-actions">
-          <button class="btn btn-small btn-secondary" id="json-apply">Zastosuj JSON</button>
-          <button class="btn btn-small btn-ghost" id="json-format">Formatuj</button>
-          <button class="btn btn-small btn-ghost" id="json-download"><svg class="ico"><use href="#i-download"/></svg>Pobierz dane</button>
+      <details class="block fold" id="settings-block">
+        <summary><span class="kind-ico"><svg class="ico"><use href="#i-gear"/></svg></span>Ustawienia<svg class="ico chev"><use href="#i-chev-down"/></svg></summary>
+        <div class="settings">
+          <label class="setting">
+            <span class="setting-label">Limit czasu <span class="tip" tabindex="0" data-tip="Najdłuższy czas liczenia. Dla 8 drużyn wynik jest zwykle po ułamku sekundy; przy dużych ligach z minimalizacją przerw solver wykorzystuje cały limit.">?</span></span>
+            <span class="input-suffix"><input type="number" id="time-limit" min="1" max="300" step="1" value="10"><span>s</span></span>
+          </label>
+          <label class="setting switch">
+            <span class="setting-label">Zmieniaj jak najmniej <span class="tip" tabindex="0" data-tip="Przy kolejnym przeliczeniu zachowuje jak najwięcej meczów z poprzedniego terminarza. Działa, gdy jest już ułożony terminarz tej samej ligi.">?</span></span>
+            <input type="checkbox" id="keep-stable" checked><span class="switch-track" aria-hidden="true"></span>
+          </label>
+          <label class="setting switch">
+            <span class="setting-label">Minimalizuj przerwy <span class="tip" tabindex="0" data-tip="Solver szuka terminarza z jak najmniejszą łączną liczbą przerw (przerwa: dwa kolejne mecze u siebie albo dwa kolejne na wyjeździe). Razem z „Zmieniaj jak najmniej” najpierw ogranicza zmiany, potem przerwy.">?</span></span>
+            <input type="checkbox" id="minimize-breaks" checked><span class="switch-track" aria-hidden="true"></span>
+          </label>
+          <button class="btn btn-small btn-ghost" data-action="json-open"><svg class="ico"><use href="#i-code"/></svg>Surowe dane JSON…</button>
         </div>
-        <p class="json-error" id="json-error" role="alert"></p>
       </details>
     </div>
 
     <div class="solve-footer">
-      <div class="solve-options">
-        <label class="field inline">
-          <span class="field-label">Limit czasu</span>
-          <span class="input-suffix"><input type="number" id="time-limit" min="1" max="300" step="1" value="10"><span>s</span></span>
-          <span class="tip tip-up" tabindex="0" data-tip="Najdłuższy czas liczenia. Dla 8 drużyn wynik jest zwykle po ułamku sekundy; przy dużych ligach z minimalizacją przerw solver wykorzystuje cały limit.">?</span>
-        </label>
-        <div class="switches">
-          <label class="switch">
-            <input type="checkbox" id="keep-stable" checked>
-            <span class="switch-track" aria-hidden="true"></span>
-            <span>Zmieniaj jak najmniej</span>
-            <span class="tip tip-up" tabindex="0" data-tip="Przy kolejnym przeliczeniu zachowuje jak najwięcej meczów z poprzedniego terminarza. Działa, gdy jest już ułożony terminarz tej samej ligi.">?</span>
-          </label>
-          <label class="switch">
-            <input type="checkbox" id="minimize-breaks" checked>
-            <span class="switch-track" aria-hidden="true"></span>
-            <span>Minimalizuj przerwy</span>
-            <span class="tip tip-up tip-right" tabindex="0" data-tip="Solver szuka terminarza z jak najmniejszą łączną liczbą przerw (przerwa: dwa kolejne mecze u siebie albo dwa kolejne na wyjeździe). Razem z „Zmieniaj jak najmniej” najpierw ogranicza zmiany, potem przerwy.">?</span>
-          </label>
-        </div>
-      </div>
       <p class="validation" id="validation-summary" role="alert"></p>
-      <button class="btn btn-primary btn-xl" id="solve-btn">
+      <button class="btn btn-primary btn-xl" id="solve-btn" title="Skrót: Ctrl+Enter">
         <svg class="ico"><use href="#i-refresh"/></svg>
         <span id="solve-btn-label">Przelicz terminarz</span>
       </button>
-      <p class="kbd-hint">Skrót: <kbd>Ctrl</kbd> + <kbd>Enter</kbd></p>
     </div>
   </aside>
 
   <!-- ================================================================ WYNIK -->
   <section class="result-pane" aria-label="Wynik" id="result-pane">
-    <div class="tiles" id="tiles"></div>
+    <div class="summary" id="summary"></div>
     <div id="notices"></div>
 
     <div class="result-card">
@@ -203,32 +149,31 @@
           <button class="tab" role="tab" data-view="report"><svg class="ico"><use href="#i-report"/></svg>Raport<span class="tab-dot" id="report-dot" hidden></span></button>
         </div>
         <div class="tabs-tools">
-          <button class="btn btn-small btn-secondary" id="season-btn" data-action="season-open" title="Rozegrane kolejki, nowy wybór telewizji, zamknięcie stadionu" hidden>
-            <svg class="ico"><use href="#i-season"/></svg>Zmiana w sezonie…
-          </button>
+          <label class="search" id="search-box">
+            <svg class="ico"><use href="#i-search"/></svg>
+            <input type="search" id="team-search" placeholder="Szukaj drużyny…" list="team-datalist" autocomplete="off" aria-label="Szukaj drużyny">
+            <datalist id="team-datalist"></datalist>
+          </label>
           <details class="menu" id="export-box">
-            <summary class="btn btn-small btn-secondary"><svg class="ico"><use href="#i-download"/></svg>Eksport<svg class="ico chev"><use href="#i-chev-down"/></svg></summary>
+            <summary class="btn btn-small btn-ghost"><svg class="ico"><use href="#i-more"/></svg>Więcej<svg class="ico chev"><use href="#i-chev-down"/></svg></summary>
             <div class="menu-list" role="menu">
+              <div class="menu-label">Eksport</div>
               <button class="menu-item" id="export-schedule" role="menuitem">
-                <svg class="ico"><use href="#i-calendar"/></svg><span><strong>CSV terminarza</strong><small>kolejka;gospodarz;gość</small></span>
+                <svg class="ico"><use href="#i-download"/></svg><span><strong>CSV terminarza</strong><small>kolejka;gospodarz;gość</small></span>
               </button>
               <button class="menu-item" id="export-matrix" role="menuitem">
-                <svg class="ico"><use href="#i-grid"/></svg><span><strong>CSV macierzy dom–wyjazd</strong><small>H/A w każdej kolejce i liczba przerw</small></span>
+                <svg class="ico"><use href="#i-download"/></svg><span><strong>CSV macierzy dom–wyjazd</strong><small>H/A w każdej kolejce i liczba przerw</small></span>
               </button>
               <button class="menu-item" id="export-json" role="menuitem">
                 <svg class="ico"><use href="#i-code"/></svg><span><strong>JSON wyniku</strong><small>format z karty zadania</small></span>
               </button>
+              <div class="menu-label" id="season-label">Sezon</div>
+              <button class="menu-item" id="season-btn" data-action="season-open" role="menuitem">
+                <svg class="ico"><use href="#i-season"/></svg><span><strong>Zmiana w trakcie sezonu…</strong><small>rozegrane kolejki, nowy wybór TV, zamknięty stadion</small></span>
+              </button>
             </div>
           </details>
         </div>
-      </div>
-      <div class="view-toolbar" id="view-toolbar" hidden>
-        <label class="search" id="search-box">
-          <svg class="ico"><use href="#i-search"/></svg>
-          <input type="search" id="team-search" placeholder="Szukaj drużyny…" list="team-datalist" autocomplete="off" aria-label="Szukaj drużyny">
-          <datalist id="team-datalist"></datalist>
-        </label>
-        <button class="btn btn-small btn-chg" id="diff-toggle" data-action="toggle-diff" aria-pressed="true" hidden></button>
       </div>
 
       <div class="tab-panel" id="panel-schedule" role="tabpanel"></div>
@@ -248,7 +193,46 @@
   </section>
 </main>
 
-<footer class="app-footer">Terminarz ligi · aplikacja operatora · solver CP-SAT (OR-Tools) · licencja MIT · działa bez internetu</footer>
+<footer class="app-footer">Terminarz ligi · solver CP-SAT (OR-Tools) · licencja MIT · działa bez internetu</footer>
+
+<!-- Wybór telewizji: dodawanie i edycja, z mapą możliwych kolejek -->
+<dialog class="modal-dialog" id="pick-dialog" aria-labelledby="pick-title">
+  <div class="td-head">
+    <div class="td-title"><span class="td-kicker">Wybór telewizji</span><h2 id="pick-title">Nowy wybór</h2></div>
+    <div class="td-nav"><button class="icon-btn" data-action="dialog-close" title="Zamknij (Esc)" aria-label="Zamknij"><svg class="ico"><use href="#i-x"/></svg></button></div>
+  </div>
+  <div class="td-body" id="pick-body"></div>
+  <div class="modal-foot" id="pick-foot"></div>
+</dialog>
+
+<!-- Para bezpieczeństwa: dodawanie i edycja -->
+<dialog class="modal-dialog narrow" id="pair-dialog" aria-labelledby="pair-title">
+  <div class="td-head">
+    <div class="td-title"><span class="td-kicker">Para bezpieczeństwa</span><h2 id="pair-title">Nowa para</h2></div>
+    <div class="td-nav"><button class="icon-btn" data-action="dialog-close" title="Zamknij (Esc)" aria-label="Zamknij"><svg class="ico"><use href="#i-x"/></svg></button></div>
+  </div>
+  <div class="td-body" id="pair-body"></div>
+  <div class="modal-foot" id="pair-foot"></div>
+</dialog>
+
+<!-- Surowe dane JSON -->
+<dialog class="modal-dialog wide" id="json-dialog" aria-labelledby="json-title">
+  <div class="td-head">
+    <div class="td-title"><span class="td-kicker">Edycja zaawansowana</span><h2 id="json-title">Surowe dane JSON</h2></div>
+    <div class="td-nav"><button class="icon-btn" data-action="dialog-close" title="Zamknij (Esc)" aria-label="Zamknij"><svg class="ico"><use href="#i-x"/></svg></button></div>
+  </div>
+  <div class="td-body">
+    <textarea id="json-text" spellcheck="false" aria-label="Dane testu w formacie JSON"></textarea>
+    <p class="json-error" id="json-error" role="alert"></p>
+  </div>
+  <div class="modal-foot">
+    <button class="btn btn-ghost" id="json-format">Formatuj</button>
+    <button class="btn btn-ghost" id="json-download"><svg class="ico"><use href="#i-download"/></svg>Pobierz</button>
+    <span class="grow"></span>
+    <button class="btn btn-ghost" data-action="dialog-close">Anuluj</button>
+    <button class="btn btn-primary" id="json-apply">Zastosuj</button>
+  </div>
+</dialog>
 
 <!-- Sezon drużyny: panel boczny (Esc albo klik w tło zamyka, strzałki zmieniają drużynę) -->
 <dialog class="team-dialog" id="team-dialog" aria-labelledby="team-dialog-title">
@@ -284,6 +268,7 @@
   </div>
 </dialog>
 
+<div class="drop-overlay" id="drop-overlay" hidden><div><svg class="ico"><use href="#i-upload"/></svg>Upuść plik JSON z danymi ligi</div></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="/static/app.js"></script>

@@ -1,7 +1,7 @@
 /* Terminarz ligi – panel operatora (warunek K31).
  *
- * Jedno źródło prawdy: state.data (dane testu w formacie z karty zadania). Tabele w panelu
- * „Dane”, surowy JSON i przyciski w raporcie sprzeczności zmieniają state.data; przycisk
+ * Jedno źródło prawdy: state.data (dane testu w formacie z karty zadania). Okna edycji z panelu
+ * „Życzenia i ograniczenia”, surowy JSON i przyciski w raporcie sprzeczności zmieniają state.data; przycisk
  * „Przelicz terminarz” wysyła je do POST /api/solve, a odpowiedź trafia do state.result.
  */
 'use strict';
@@ -97,7 +97,9 @@ const state = {
   showDiff: true,
   teamView: null,      // drużyna otwarta w panelu „Sezon drużyny”
   repair: null,        // odpowiedź /api/repair dla bieżącej sprzeczności
-  slots: { open: false, a: '', b: '', loading: false, result: null, dataJson: null },  // „Gdzie TV może wybrać mecz?”
+  pickForm: null,      // okno „Wybór telewizji” (dodawanie/edycja, mapa możliwych kolejek)
+  pairForm: null,      // okno „Para bezpieczeństwa”
+  validation: null,    // wynik validate(state.data) dla list w panelu
   season: null,        // formularz „Zmiana w sezonie”
 };
 
@@ -222,7 +224,7 @@ function describeCondition(field, it) {
   }
 }
 
-// ============================================================ walidacja tabel
+// ============================================================ walidacja danych
 /* Błędy blokują przeliczenie (solver i tak odrzuciłby dane); ostrzeżenia tylko uprzedzają,
  * że solver najpewniej zgłosi sprzeczność. Klucz wiersza: "pole:indeks". */
 function validate(d) {
@@ -299,7 +301,7 @@ function validate(d) {
   return { issues, errors };
 }
 
-// ============================================================ panel „Dane”
+// ============================================================ panel „Życzenia i ograniczenia”
 function renderExampleSelect() {
   const sel = $('#example-select');
   const groups = new Map();
@@ -321,26 +323,22 @@ function renderExampleSelect() {
   sel.value = state.examples.some((e) => e.name === state.name) ? state.name : '';
 }
 
+/* Opis wybranej ligi trafia do podpowiedzi „?” przy wyborze ligi (bez tekstu w widoku). */
 function renderSource() {
+  const base = 'Wybierz ligę z testów jawnych albo wczytaj własny plik JSON (ikona obok albo przeciągnięcie pliku na okno).';
   const d = state.data;
-  $('#source-label').innerHTML = state.name ? `<span class="pill">${icon('i-file')}${esc(state.name)}</span>` : '';
-  $('#example-desc').textContent = state.description || '';
-  const host = $('#league-summary');
-  if (!d) { host.innerHTML = ''; return; }
-  const teams = teamsOf(d);
-  const chip = (html, cls = '') => `<span class="chip ${cls}">${html}</span>`;
-  let html = chip(`<strong>${teams.length}</strong> ${plural(teams.length, 'drużyna', 'drużyny', 'drużyn')}`)
-    + chip(`<strong>${legsOf(d)}</strong> ${legsOf(d) === 2 ? 'rundy' : 'runda'}`)
-    + chip(`<strong>${numRounds(d)}</strong> kolejek`)
-    + chip(`<strong>${numMatches(d)}</strong> meczów`)
-    + chip(`seria ≤ <strong>${maxStreak(d)}</strong>`);
-  if (Number.isInteger(d.max_breaks_per_team)) html += chip(`przerwy drużyny ≤ <strong>${d.max_breaks_per_team}</strong>`);
-  if (d.allow_byes) html += chip('pauzy dozwolone', 'chip-info');
-  if (d.mode === 'in_season') html += chip(`zmiana w sezonie · rozegrane: ${playedRounds(d)}`, 'chip-warn');
-  if (Array.isArray(d.scored) && d.scored.length) html += chip(`oceniane: ${esc(d.scored.join(', '))}`);
-  html += `<details class="teams-details"><summary>Drużyny (${teams.length})</summary>
-    <div class="teams-list">${teams.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div></details>`;
-  host.innerHTML = html;
+  const info = d ? `${leagueLine(d, true)}.` : '';
+  $('#example-tip').dataset.tip = [state.description, info, base].filter(Boolean).join(' ');
+  $('#example-select').title = state.name ? `Liga: ${state.name}` : 'Wybierz ligę';
+}
+
+/* Jedna szara linijka: drużyny, rundy, kolejki i (gdy jest terminarz) mecze. */
+function leagueLine(d, withMatches) {
+  const n = teamsOf(d).length;
+  const parts = [`${n} ${plural(n, 'drużyna', 'drużyny', 'drużyn')}`, legsOf(d) === 2 ? '2 rundy' : '1 runda', `${numRounds(d)} kolejek`];
+  if (withMatches) parts.push(`${numMatches(d)} meczów`);
+  if (d.mode === 'in_season' && playedRounds(d)) parts.push(`rozegrane 1–${playedRounds(d)}`);
+  return parts.join(' · ');
 }
 
 function teamOptions(teams, value) {
@@ -364,105 +362,108 @@ function roundOptions(R, value) {
   return html;
 }
 
-const ctl = (field, i, key) => `data-field="${field}" data-index="${i}" data-key="${key}"`;
 
-function renderTvEditor(field) {
-  const host = $(`#editor-${field}`);
-  const d = state.data;
-  if (field === 'new_tv_picks') {
-    $('#editor-new_tv_picks-wrap').hidden = !(d && (d.mode === 'in_season' || Array.isArray(d.new_tv_picks)));
-  }
-  const rows = listOf(d, field);
-  if (!rows.length) {
-    host.innerHTML = `<div class="editor-empty">${icon('i-tv')}<span>${d ? 'Brak wyborów telewizji. Kliknij „Dodaj”, aby wpisać mecz wybrany przez telewizję.' : 'Wybierz przykład albo wczytaj plik.'}</span></div>`;
-    return;
-  }
-  const teams = teamsOf(d);
-  const R = numRounds(d);
-  let html = `<table class="editor"><colgroup><col class="col-id"><col class="col-round"><col><col><col><col class="col-del"></colgroup>
-    <thead><tr><th>Id</th><th>Kolejka</th><th>Drużyna A</th><th>Drużyna B</th><th>Gospodarz</th><th></th></tr></thead><tbody>`;
-  rows.forEach((it, i) => {
-    const item = it && typeof it === 'object' ? it : {};
-    const [a = '', b = ''] = Array.isArray(item.teams) ? item.teams : [];
-    html += `<tr class="row${state.conflictIds.has(item.id) ? ' in-conflict' : ''}" data-row="${field}:${i}" data-id="${esc(item.id)}">
-      <td><span class="id-badge" title="${esc(item.id)}">${esc(item.id)}</span></td>
-      <td><select ${ctl(field, i, 'round')} aria-label="Kolejka">${roundOptions(R, item.round)}</select></td>
-      <td><select ${ctl(field, i, 'a')} aria-label="Drużyna A">${teamOptions(teams, a)}</select></td>
-      <td><select ${ctl(field, i, 'b')} aria-label="Drużyna B">${teamOptions(teams, b)}</select></td>
-      <td><select ${ctl(field, i, 'home')} aria-label="Gospodarz (opcjonalnie)">${homeOptions(a, b, item.home)}</select></td>
-      <td class="col-del"><button class="icon-btn" data-action="del-row" data-field="${field}" data-index="${i}" title="Usuń ${esc(item.id)}" aria-label="Usuń ${esc(item.id)}">${icon('i-trash')}</button></td>
-    </tr>
-    <tr class="row-issues" data-issues="${field}:${i}" hidden><td colspan="6"></td></tr>`;
-  });
-  host.innerHTML = `${html}</tbody></table>`;
+function issueFlag(issues) {
+  if (!issues || !issues.length) return '';
+  const err = issues.some((x) => x.level === 'error');
+  return `<span class="wish-flag ${err ? 'error' : 'warn'}" title="${esc(issues.map((x) => x.msg).join(' '))}">${icon('i-alert')}</span>`;
 }
 
-function renderPairsEditor() {
-  const host = $('#editor-security_pairs');
+/* Wybory telewizji jako lista kart tylko do odczytu; klik otwiera edycję, kosz usuwa. */
+function renderPairs() {
+  const host = $('#pairs-list');
   const d = state.data;
+  const v = state.validation || { issues: {} };
   const rows = listOf(d, 'security_pairs');
-  if (!rows.length) {
-    host.innerHTML = `<div class="editor-empty">${icon('i-shield')}<span>${d ? 'Brak par bezpieczeństwa.' : 'Wybierz przykład albo wczytaj plik.'}</span></div>`;
-    return;
-  }
-  const teams = teamsOf(d);
-  let html = `<table class="editor"><colgroup><col class="col-id"><col><col><col class="col-del"></colgroup>
-    <thead><tr><th>Id</th><th>Drużyna A</th><th>Drużyna B</th><th></th></tr></thead><tbody>`;
-  rows.forEach((it, i) => {
+  $('#pairs-count').textContent = rows.length ? String(rows.length) : '';
+  if (!d) { host.innerHTML = ''; return; }
+  if (!rows.length) { host.innerHTML = '<li class="list-empty">Brak par bezpieczeństwa.</li>'; return; }
+  host.innerHTML = rows.map((it, i) => {
     const item = it && typeof it === 'object' ? it : {};
-    const [a = '', b = ''] = Array.isArray(item.teams) ? item.teams : [];
-    html += `<tr class="row${state.conflictIds.has(item.id) ? ' in-conflict' : ''}" data-row="security_pairs:${i}" data-id="${esc(item.id)}">
-      <td><span class="id-badge" title="${esc(item.id)}">${esc(item.id)}</span></td>
-      <td><select ${ctl('security_pairs', i, 'a')} aria-label="Drużyna A">${teamOptions(teams, a)}</select></td>
-      <td><select ${ctl('security_pairs', i, 'b')} aria-label="Drużyna B">${teamOptions(teams, b)}</select></td>
-      <td class="col-del"><button class="icon-btn" data-action="del-row" data-field="security_pairs" data-index="${i}" title="Usuń ${esc(item.id)}" aria-label="Usuń ${esc(item.id)}">${icon('i-trash')}</button></td>
-    </tr>
-    <tr class="row-issues" data-issues="security_pairs:${i}" hidden><td colspan="4"></td></tr>`;
-  });
-  host.innerHTML = `${html}</tbody></table>`;
+    const [a = '?', b = '?'] = Array.isArray(item.teams) ? item.teams : [];
+    const issues = v.issues[`security_pairs:${i}`];
+    const cls = ['chip-item', state.conflictIds.has(item.id) && 'in-conflict', issues?.some((x) => x.level === 'error') && 'has-error'].filter(Boolean).join(' ');
+    return `<li class="${cls}" data-id="${esc(item.id)}">
+      <button class="chip-main" data-action="pair-edit" data-index="${i}" title="${esc(item.id)}: kliknij, aby zmienić">${esc(a)}<span class="chip-sep">↔</span>${esc(b)}${issueFlag(issues)}</button>
+      <button class="chip-del" data-action="del-row" data-field="security_pairs" data-index="${i}" title="Usuń ${esc(item.id)}" aria-label="Usuń ${esc(item.id)}">${icon('i-x')}</button>
+    </li>`;
+  }).join('');
 }
 
-function renderOtherConditions() {
+function renderTvList() {
+  const host = $('#tv-list');
+  const d = state.data;
+  const v = state.validation || { issues: {} };
   const items = [];
-  for (const field of OTHER_FIELDS) listOf(state.data, field).forEach((it) => items.push({ field, it }));
-  $('#other-block').hidden = items.length === 0;
+  for (const field of TV_FIELDS) listOf(d, field).forEach((it, i) => items.push({ field, i, it: it && typeof it === 'object' ? it : {} }));
+  items.sort((x, y) => (x.it.round ?? 0) - (y.it.round ?? 0));
+  $('#tv-count').textContent = items.length ? String(items.length) : '';
+  if (!d) { host.innerHTML = '<li class="list-empty">Wybierz ligę.</li>'; return; }
+  if (!items.length) { host.innerHTML = '<li class="list-empty">Brak wyborów telewizji.</li>'; return; }
+  host.innerHTML = items.map(({ field, i, it }) => {
+    const [a = '?', b = '?'] = Array.isArray(it.teams) ? it.teams : [];
+    const issues = v.issues[`${field}:${i}`];
+    const cls = ['wish', state.conflictIds.has(it.id) && 'in-conflict', issues?.some((x) => x.level === 'error') && 'has-error'].filter(Boolean).join(' ');
+    return `<li class="${cls}" data-id="${esc(it.id)}">
+      <button class="wish-main" data-action="pick-edit" data-field="${field}" data-index="${i}" title="${esc(it.id)}: kliknij, aby zmienić">
+        <span class="wish-round"><small>kol.</small>${esc(it.round ?? '?')}</span>
+        <span class="wish-body"><span class="wish-teams">${esc(a)} – ${esc(b)}</span>
+          <span class="wish-meta">${it.home ? `gosp. ${esc(it.home)}` : 'gosp. dowolny'} · ${esc(it.id)}${field === 'new_tv_picks' ? ' · nowy w sezonie' : ''}</span></span>
+        ${issueFlag(issues)}
+      </button>
+      <button class="icon-btn" data-action="del-row" data-field="${field}" data-index="${i}" title="Usuń ${esc(it.id)}" aria-label="Usuń ${esc(it.id)}">${icon('i-trash')}</button>
+    </li>`;
+  }).join('');
+}
+
+
+/* „Inne ograniczenia”: warunki spoza list (zakazy, nakazy, grupy, odstępy) i parametry ligi. */
+function renderOtherConditions() {
+  const d = state.data;
+  const items = [];
+  for (const field of OTHER_FIELDS) listOf(d, field).forEach((it) => items.push({ field, it }));
+  const params = [];
+  if (d) {
+    params.push(`Seria najwyżej ${maxStreak(d)} ${plural(maxStreak(d), 'mecz', 'mecze', 'meczów')} z rzędu u siebie albo na wyjeździe${Number.isInteger(d.max_streak) ? '' : ' (domyślnie)'}`);
+    if (Number.isInteger(d.max_breaks_per_team)) params.push(`Najwyżej ${d.max_breaks_per_team} ${plural(d.max_breaks_per_team, 'przerwa', 'przerwy', 'przerw')} na drużynę`);
+    if (d.allow_byes) params.push('Pauzy dozwolone (nieparzysta liczba drużyn)');
+    if (d.mode === 'in_season') params.push(`Zmiana w trakcie sezonu: rozegrane kolejki 1–${playedRounds(d)}`);
+    if (Array.isArray(d.scored) && d.scored.length) params.push(`Oceniane warunki: ${d.scored.join(', ')}`);
+  }
+  $('#other-count').textContent = items.length ? String(items.length) : '';
+  const block = $('#other-block');
+  if (items.some(({ it }) => state.conflictIds.has(it?.id))) block.open = true;
   $('#other-list').innerHTML = items.map(({ field, it }) => `
     <li data-id="${esc(it?.id)}"${state.conflictIds.has(it?.id) ? ' class="in-conflict"' : ''}>
       <span class="id-badge">${esc(it?.id)}</span>
       <span class="txt"><span class="kind">${esc(KIND[field].label)}</span>${esc(describeCondition(field, it))}</span>
       <button class="icon-btn" data-action="del-cond" data-id="${esc(it?.id)}" title="Usuń ${esc(it?.id)}" aria-label="Usuń ${esc(it?.id)}">${icon('i-trash')}</button>
-    </li>`).join('');
+    </li>`).join('') + params.map((t) => `<li class="param">${icon('i-info')}<span class="txt">${esc(t)}</span></li>`).join('');
 }
 
 function renderConditions() {
-  renderSlots();
-  renderTvEditor('tv_picks');
-  renderTvEditor('new_tv_picks');
-  renderPairsEditor();
+  state.validation = validate(state.data);
+  renderTvList();
+  renderPairs();
   renderOtherConditions();
   refreshIssues();
 }
 
-/* Komunikaty walidacji pod wierszami i stan przycisku (bez przebudowy tabel, żeby nie gubić fokusu). */
+/* Stan przycisku „Przelicz terminarz”: błędy danych blokują, zmienione dane go wyróżniają. */
 function refreshIssues() {
-  const v = validate(state.data);
-  for (const tr of $$('tr.row-issues')) {
-    const list = v.issues[tr.dataset.issues] || [];
-    tr.hidden = list.length === 0;
-    tr.firstElementChild.innerHTML = list.map((x) => `<div class="issue ${x.level}">${icon(x.level === 'error' ? 'i-alert' : 'i-info')}<span>${esc(x.msg)}</span></div>`).join('');
-  }
+  const v = state.validation || validate(state.data);
   const summary = $('#validation-summary');
-  if (!state.data) summary.textContent = '';
-  else if (v.errors) summary.textContent = `Popraw ${v.errors} ${plural(v.errors, 'błąd', 'błędy', 'błędów')} w tabelach, aby przeliczyć.`;
-  else summary.textContent = '';
-  $('#solve-btn').disabled = state.busy || !state.data || v.errors > 0;
+  summary.textContent = state.data && v.errors
+    ? `Popraw ${v.errors} ${plural(v.errors, 'błąd', 'błędy', 'błędów')} (pozycje z czerwonym znakiem).` : '';
+  const btn = $('#solve-btn');
+  btn.disabled = state.busy || !state.data || v.errors > 0;
+  btn.classList.toggle('attention', !!state.result && state.stale && !state.busy);
   return v;
 }
 
 function syncJson() {
-  $('#json-text').value = state.data ? prettyJson(state.data) : '';
+  if (!$('#json-dialog').open) $('#json-text').value = state.data ? prettyJson(state.data) : '';
   state.jsonDirty = false;
-  $('#json-dirty').hidden = true;
   $('#json-error').textContent = '';
 }
 
@@ -470,68 +471,31 @@ function syncJson() {
 function markStale() {
   if (state.result) state.stale = true;
   renderNotices();
-}
-
-/* Edycja pola w tabeli: bez przebudowy tabel, tylko pochodne widoki. */
-function afterEdit() {
-  syncJson();
   refreshIssues();
-  markStale();
 }
 
-/* Zmiana struktury (dodanie/usunięcie wiersza, nowe dane): pełne odświeżenie panelu. */
-function afterStructuralChange(focus) {
+
+/* Po każdej zmianie danych: odświeżenie panelu i oznaczenie wyniku jako nieaktualnego. */
+function afterStructuralChange(opts = {}) {
   renderSource();
   renderConditions();
   syncJson();
   markStale();
   if (state.result) renderReport();
-  if (focus) {
-    const el = $(`[data-field="${focus.field}"][data-index="${focus.index}"][data-key="${focus.key}"]`);
-    if (el) {
-      el.closest('tr')?.classList.add('flash');
-      el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      el.focus({ preventScroll: true });
-    }
-  }
+  if (opts.flashId) flashItem(opts.flashId);
 }
 
-function onFieldChange(target) {
-  const { field, key } = target.dataset;
-  const i = Number(target.dataset.index);
-  const item = listOf(state.data, field)[i];
-  if (!item || typeof item !== 'object') return;
-  const v = target.value;
-  if (key === 'round') {
-    if (v !== '') item.round = parseInt(v, 10);
-  } else if (key === 'a' || key === 'b') {
-    const pair = Array.isArray(item.teams) ? item.teams.slice(0, 2) : [];
-    while (pair.length < 2) pair.push('');
-    pair[key === 'a' ? 0 : 1] = v;
-    item.teams = pair;
-    if (TV_FIELDS.includes(field)) {
-      if (item.home && !pair.includes(item.home)) delete item.home;
-      const homeSel = $(`[data-field="${field}"][data-index="${i}"][data-key="home"]`);
-      if (homeSel) homeSel.innerHTML = homeOptions(pair[0], pair[1], item.home);
-    }
-  } else if (key === 'home') {
-    if (v) item.home = v; else delete item.home;
-  }
-  afterEdit();
+function flashItem(id) {
+  const el = $(`#data-pane [data-id="${CSS.escape(id)}"]`);
+  if (!el) return;
+  el.closest('details')?.setAttribute('open', '');
+  el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  el.classList.remove('flash');
+  void el.offsetWidth;  // restart animacji
+  el.classList.add('flash');
 }
 
-function addRow(field) {
-  const d = state.data;
-  if (!d) { toast('Najpierw wybierz przykład albo wczytaj plik.', true); return; }
-  if (!Array.isArray(d[field])) d[field] = [];
-  if (field === 'security_pairs') {
-    d[field].push({ id: nextId(d, 'B'), teams: ['', ''] });
-    afterStructuralChange({ field, index: d[field].length - 1, key: 'a' });
-  } else {
-    d[field].push({ id: nextId(d, field === 'new_tv_picks' ? 'NTV' : 'TV'), round: 1, teams: ['', ''] });
-    afterStructuralChange({ field, index: d[field].length - 1, key: 'round' });
-  }
-}
+
 
 function deleteRow(field, index) {
   const list = listOf(state.data, field);
@@ -570,12 +534,8 @@ function undoRemoval() {
 }
 
 function revealCondition(id) {
-  const el = $(`#data-pane [data-id="${CSS.escape(id)}"]`);
-  if (!el) { toast(`Warunku ${id} nie ma w tabelach (zobacz surowy JSON).`, true); return; }
-  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  el.classList.remove('flash');
-  void el.offsetWidth;  // restart animacji
-  el.classList.add('flash');
+  if (!$(`#data-pane [data-id="${CSS.escape(id)}"]`)) { toast(`Warunku ${id} nie ma na liście (zobacz surowe dane JSON).`, true); return; }
+  flashItem(id);
 }
 
 function setData(data, name, description = '') {
@@ -589,9 +549,9 @@ function setData(data, name, description = '') {
     conflictIds: new Set(), undo: null, search: '', matrixSort: null, view: 'schedule',
     baseline: null, diff: null, showDiff: true, gen: state.gen + 1, repair: null, season: null,
   });
-  Object.assign(state.slots, { a: '', b: '', loading: false, result: null, dataJson: null });
   $('#team-search').value = '';
   closeTeamView();
+  for (const id of ['pick-dialog', 'pair-dialog', 'json-dialog', 'season-dialog']) if ($(`#${id}`).open) $(`#${id}`).close();
   renderAll();
   return true;
 }
@@ -602,13 +562,13 @@ function applyJson() {
     parsed = JSON.parse($('#json-text').value);
   } catch (e) {
     $('#json-error').textContent = `Niepoprawny JSON: ${e.message}`;
-    $('#raw-json').open = true;
     return false;
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     $('#json-error').textContent = 'Dane muszą być obiektem JSON.';
     return false;
   }
+  $('#json-dialog').close();
   state.data = parsed;
   afterStructuralChange();
   return true;
@@ -709,17 +669,17 @@ function stableRequest(d, prevMatches) {
 async function solve(opts = {}) {
   if (state.busy) { state.pendingSolve = true; return; }
   if (!state.data) { toast('Najpierw wybierz przykład albo wczytaj plik.', true); return; }
-  if (state.jsonDirty && !applyJson()) { toast('Popraw surowy JSON albo cofnij zmiany.', true); return; }
   const v = validate(state.data);
   if (v.errors) {
-    toast(`Popraw ${v.errors} ${plural(v.errors, 'błąd', 'błędy', 'błędów')} w tabelach warunków.`, true);
-    $('tr.row-issues:not([hidden])')?.previousElementSibling?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    toast(`Popraw ${v.errors} ${plural(v.errors, 'błąd', 'błędy', 'błędów')} w danych (pozycje z czerwonym znakiem).`, true);
+    $('#data-pane .has-error')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     return;
   }
   const limit = currentLimit();
 
   const snapshot = clone(state.data);
   const gen = state.gen;
+  $('#toast').hidden = true;
   state.pendingSolve = false;
   const stable = !opts.fresh && $('#keep-stable').checked && state.baseline
     && state.baseline.key === leagueKey(snapshot) && state.baseline.matches.length > 0;
@@ -936,48 +896,46 @@ function checkSchedule(d, m) {
 // ============================================================ wynik: renderowanie
 function statusInfo() {
   const res = state.result;
-  if (!state.data && !res) return { cls: 'idle', icon: 'i-file', title: 'Brak danych', sub: 'Wybierz przykład albo wczytaj plik' };
-  if (!res) return { cls: 'idle', icon: 'i-refresh', title: 'Nie przeliczono', sub: 'Kliknij „Przelicz terminarz”' };
+  if (!state.data && !res) return { cls: 'idle', icon: 'i-file', title: 'Wybierz ligę', sub: '' };
+  if (!res) return { cls: 'idle', icon: 'i-refresh', title: 'Nie przeliczono', sub: '' };
   switch (res.status) {
-    case 'FEASIBLE': return { cls: 'ok', icon: 'i-check', title: 'Terminarz ułożony', sub: 'Wszystkie warunki twarde spełnione' };
-    case 'INFEASIBLE_PROVEN': return { cls: 'bad', icon: 'i-x', title: 'Brak terminarza', sub: 'Sprzeczne warunki – zobacz raport' };
-    case 'UNKNOWN': return { cls: 'warn', icon: 'i-clock', title: 'Nie rozstrzygnięto', sub: 'Zabrakło czasu – zwiększ limit' };
-    case 'INVALID_INPUT': return { cls: 'bad', icon: 'i-alert', title: 'Błędne dane', sub: 'Szczegóły w raporcie' };
-    default: return { cls: 'bad', icon: 'i-alert', title: 'Błąd liczenia', sub: 'Szczegóły w raporcie' };
+    case 'FEASIBLE': return { cls: 'ok', icon: 'i-check', title: 'Terminarz ułożony', sub: '' };
+    case 'INFEASIBLE_PROVEN': return { cls: 'bad', icon: 'i-x', title: 'Terminarza nie da się ułożyć', sub: 'sprzeczne warunki – zobacz raport' };
+    case 'UNKNOWN': return { cls: 'warn', icon: 'i-clock', title: 'Nie rozstrzygnięto w limicie czasu', sub: 'zwiększ limit w Ustawieniach' };
+    case 'INVALID_INPUT': return { cls: 'bad', icon: 'i-alert', title: 'Błędne dane', sub: 'szczegóły w raporcie' };
+    default: return { cls: 'bad', icon: 'i-alert', title: 'Błąd liczenia', sub: 'szczegóły w raporcie' };
   }
 }
 
-function renderTiles() {
+/* Pasek podsumowania: status i najważniejsze liczby; reszta jako szara linijka. */
+function renderSummary() {
   const res = state.result;
   const d = res ? state.resultData : state.data;
   const st = statusInfo();
-  const n = teamsOf(d).length;
-  const tile = (label, value, ico, extra = '', cls = '') => `<div class="tile ${cls}">
-    <div class="tile-label">${icon(ico)}${label}${extra}</div><div class="tile-value">${value}</div></div>`;
+  const feasible = res?.status === 'FEASIBLE';
   const elapsed = res?.elapsed_seconds ?? res?.server_seconds;
-  const breaks = state.model ? state.model.totalBreaks : '—';
-  // Bez terminarza (sprzeczność, błąd) nie ma czego liczyć: zamiast liczby meczów pokazujemy kreskę.
-  const matches = d && (!res || res.status === 'FEASIBLE') ? numMatches(d) : '—';
-  const diff = state.result?.status === 'FEASIBLE' ? state.diff : null;
-  let diffTile = '';
-  if (diff) {
-    diffTile = `<div class="tile chg${state.showDiff ? '' : ' muted-tile'}">
-      <div class="tile-label">${icon('i-swap')}Zmienione mecze${tip(TIPS.diff, 'tip-right')}</div>
-      <div class="tile-value">${diff.count}<span class="tile-of">/ ${diff.total}</span></div></div>`;
+  let line = d ? leagueLine(d, !res || feasible) : '';
+  if (st.cls !== 'ok' && st.sub) line = line ? `${st.sub} · ${line}` : st.sub;
+  const metric = (value, label, cls = '', extra = '') => `<div class="metric ${cls}"><span class="m-value">${value}</span><span class="m-label">${label}</span>${extra}</div>`;
+  const metrics = [];
+  if (state.model) {
+    const b = state.model.totalBreaks;
+    metrics.push(metric(b, `${plural(b, 'przerwa', 'przerwy', 'przerw')} ${tip(`Łączna liczba przerw w terminarzu. ${TIPS.breaks}`, 'tip-right')}`, 'accent'));
   }
-  const host = $('#tiles');
-  host.classList.toggle('with-diff', !!diff);
-  host.innerHTML = `
-    <div class="tile status ${st.cls}">
+  const diff = feasible ? state.diff : null;
+  if (diff) {
+    const kept = diff.total - diff.count;
+    const t = `${TIPS.diff}${res.stable ? ` Zachowano ${kept} z ${diff.total} meczów poprzedniego terminarza.` : ''}`;
+    metrics.push(metric(`${diff.count}<small>/${diff.total}</small>`, `zmienionych meczów ${tip(t, 'tip-right')}`, `chg${state.showDiff ? '' : ' off'}`,
+      diff.count ? `<button class="icon-btn eye" data-action="toggle-diff" title="${state.showDiff ? 'Ukryj zmiany' : 'Pokaż zmiany'}" aria-label="${state.showDiff ? 'Ukryj zmiany' : 'Pokaż zmiany'}">${icon(state.showDiff ? 'i-eye-off' : 'i-eye')}</button>` : ''));
+  }
+  if (res && elapsed != null) metrics.push(metric(fmtSeconds(elapsed), 'czas obliczeń'));
+  $('#summary').innerHTML = `
+    <div class="sum-status ${st.cls}">
       <span class="status-badge">${icon(st.icon)}</span>
-      <div><div class="status-title">${st.title}</div><div class="status-sub">${st.sub}</div></div>
+      <div class="sum-text"><div class="status-title">${st.title}</div><div class="sum-line">${esc(line)}</div></div>
     </div>
-    ${tile('Drużyny', d ? n : '—', 'i-group')}
-    ${tile('Kolejki', d ? numRounds(d) : '—', 'i-calendar')}
-    ${tile('Mecze', matches, 'i-ball')}
-    ${tile('Przerwy', breaks, 'i-repeat', tip(`Łączna liczba przerw w terminarzu. ${TIPS.breaks}`, 'tip-right'), 'accent')}
-    ${tile('Czas', res && elapsed != null ? fmtSeconds(elapsed) : '—', 'i-clock')}
-    ${diffTile}`;
+    <div class="sum-metrics">${metrics.join('')}</div>`;
 }
 
 /* Nazwa drużyny, którą można kliknąć, aby otworzyć „Sezon drużyny”. */
@@ -1018,7 +976,7 @@ function renderSchedule() {
   for (let leg = 0; leg < m.legs; leg += 1) {
     const from = leg * m.perLeg + 1;
     const to = (leg + 1) * m.perLeg;
-    if (m.legs === 2) html += `<div class="leg-title">Runda ${leg + 1} · ${leg === 0 ? 'jesień' : 'wiosna'} · kolejki ${from}–${to}</div>`;
+    if (m.legs === 2) html += `<div class="leg-title">Runda ${leg + 1} · ${leg === 0 ? 'jesień' : 'wiosna'}</div>`;
     html += '<div class="rounds-grid">';
     for (let r = from; r <= to; r += 1) {
       const tvOf = (x) => m.tvByMatch.get(`${r}|${pairKey(x.home, x.away)}`) || [];
@@ -1028,41 +986,34 @@ function renderSchedule() {
       const byes = m.teams.filter((t) => !playing.has(t));
       const played = r <= m.played;
       const fixed = m.mirrorFixed.has(r);
-      const tvCount = ms.filter((x) => tvOf(x).length).length;
       const isDiff = (x) => diffOn && state.diff.matchKeys.has(matchKey(x));
       const diffCount = ms.filter(isDiff).length;
       const hasHl = ms.some((x) => hl.has(x.home) || hl.has(x.away)) || byes.some((t) => hl.has(t));
-      html += `<div class="round-card${hasHl ? ' has-hl' : ''}${diffCount ? ' has-chg' : ''}${played || fixed ? ' played' : ''}"><div class="round-head"><h4>Kolejka ${r}</h4><span class="r-meta">
-        ${played ? `<span class="badge badge-muted">${icon('i-lock')}rozegrana</span>` : ''}
-        ${fixed ? `<span class="badge badge-muted" title="Lustro rozegranej kolejki ${r - m.perLeg}">${icon('i-lock')}lustro rozegranej</span>` : ''}
-        ${diffCount ? `<span class="badge badge-chg">${diffCount} ${plural(diffCount, 'zmiana', 'zmiany', 'zmian')}</span>` : ''}
-        ${tvCount ? `<span class="badge badge-tv">${tvCount}× TV</span>` : ''}</span></div><ul class="matches">`;
+      const lock = played ? 'rozegrana' : fixed ? `lustro rozegranej kolejki ${r - m.perLeg}` : '';
+      html += `<article class="round-card${hasHl ? ' has-hl' : ''}${played || fixed ? ' played' : ''}">
+        <header class="round-head"><h4>Kolejka ${r}</h4><span class="r-meta">
+          ${diffCount ? `<span class="r-chg" title="Zmienione mecze w tej kolejce">${diffCount} ${plural(diffCount, 'zmiana', 'zmiany', 'zmian')}</span>` : ''}
+          ${lock ? `<span class="r-lock" title="${esc(lock)}">${icon('i-lock')}</span>` : ''}</span></header><ul class="matches">`;
       for (const x of ms) {
         const tv = tvOf(x);
         const chg = isDiff(x);
         const isChanged = !diffOn && m.changed && !played && m.changed.has(matchKey(x));
-        const cls = ['match', tv.length && 'tv', (hl.has(x.home) || hl.has(x.away)) && 'hl', isChanged && 'changed', chg && 'diff']
-          .filter(Boolean).join(' ');
-        let title = tv.length ? `Wybór telewizji ${tv.map((p) => p.id).join(', ')}` : `${x.home} (gospodarz) – ${x.away} (gość)`;
+        const cls = ['match', tv.length && 'tv', (hl.has(x.home) || hl.has(x.away)) && 'hl', (chg || isChanged) && 'diff'].filter(Boolean).join(' ');
+        let title = `${x.home} (gospodarz) – ${x.away} (gość)`;
+        if (tv.length) title += ` · wybór telewizji ${tv.map((p) => p.id).join(', ')}`;
         if (chg) {
           const before = state.diff.before.get(matchKey(x)) || [];
-          title += ` · ZMIANA, wcześniej: ${before.map((p) => `kolejka ${p.round}, ${p.home} – ${p.away}`).join('; ') || 'inaczej'}`;
+          title += ` · zmiana, wcześniej: ${before.map((p) => `kolejka ${p.round}, ${p.home} – ${p.away}`).join('; ') || 'inaczej'}`;
         }
         html += `<li class="${cls}" title="${esc(title)}">${teamLink(x.home, 'home')}<span class="sep">–</span>${teamLink(x.away, 'away')}
-          <span class="tags">${tv.length ? `<span class="tv-tag">${icon('i-tv')}TV</span>` : ''}${chg ? '<span class="chg-tag">zmiana</span>' : ''}</span></li>`;
+          <span class="marks">${tv.length ? `<span class="mk-tv">${icon('i-tv')}</span>` : ''}${chg || isChanged ? '<span class="mk-chg"></span>' : ''}</span></li>`;
       }
-      for (const t of byes) html += `<li class="match bye${hl.has(t) ? ' hl' : ''}">pauzuje: ${teamLink(t)}</li>`;
-      html += '</ul></div>';
+      for (const t of byes) html += `<li class="match bye${hl.has(t) ? ' hl' : ''}">pauza: ${teamLink(t)}</li>`;
+      html += '</ul></article>';
     }
     html += '</div>';
   }
-  html += `</div><p class="view-note">Po lewej gospodarz, po prawej gość. Mecze wybrane przez telewizję są oznaczone etykietą TV.
-    ${diffOn ? ' Pomarańczowa obwódka i etykieta „zmiana” oznaczają mecz przesunięty względem poprzedniego wyniku (inna kolejka albo inny gospodarz).' : ''}
-    ${m.changed && !diffOn ? ' Kropka przy meczu oznacza zmianę względem poprzedniego terminarza z danych.' : ''}
-    ${m.played ? ` Kolejki 1–${m.played} są rozegrane i zablokowane${m.mirrorFixed.size ? `, a kolejki ${[...m.mirrorFixed][0]}–${[...m.mirrorFixed].pop()} są ich lustrem` : ''}.` : ''}
-    ${state.result?.stable && state.diff ? ` Przeliczono w trybie „Zmieniaj jak najmniej”: zachowano ${state.diff.total - state.diff.count} z ${state.diff.total} meczów poprzedniego terminarza.` : ''}
-    Kliknij nazwę drużyny, aby zobaczyć jej sezon.
-    ${hl.size ? ` Wyróżniono: ${[...hl].map(esc).join(', ')}.` : ''}</p>`;
+  html += '</div>';
   $('#panel-schedule').innerHTML = html;
 }
 
@@ -1114,9 +1065,6 @@ function renderMatrix() {
   html += '</tbody><tfoot><tr><th class="team" scope="row">Przerwy w kolejce</th>';
   for (let r = 1; r <= m.R; r += 1) html += `<td class="c${legStart(r)}">${m.roundBreaks[r - 1] || ''}</td>`;
   html += `<td class="num"></td><td class="num"></td><td class="num bcount" title="Łączna liczba przerw">${m.totalBreaks}</td></tr></tfoot></table></div>`;
-  html += `<p class="view-note">Łącznie przerw: <strong>${m.totalBreaks}</strong>. Dwie obwiedzione komórki połączone czerwonym znacznikiem
-    to przerwa: drużyna gra drugi raz z rzędu u siebie albo na wyjeździe${m.legs === 2 ? ' (liczymy też na styku rund; gruba linia oddziela jesień od wiosny)' : ''}.
-    ${diffOn ? 'Pomarańczowy róg komórki oznacza, że drużyna gra w tej kolejce inaczej niż w poprzednim wyniku. ' : ''}Kliknij nagłówek „Przerwy”, aby posortować drużyny, albo nazwę drużyny, aby zobaczyć jej sezon.</p>`;
   $('#panel-matrix').innerHTML = html;
 }
 
@@ -1164,7 +1112,7 @@ function renderReport() {
           <button class="link-btn" data-action="reveal" data-id="${esc(id)}"${present ? '' : ' disabled'}>Pokaż w danych</button>
           <button class="btn btn-small btn-danger" data-action="remove-cond" data-id="${esc(id)}"${present ? '' : ' disabled'}>${icon('i-trash')}Usuń i przelicz</button>`, 'conflict');
       }
-      html += '</ul><p class="view-note">Zamiast usuwać wybór telewizji, można go też przenieść do innej kolejki w panelu „Dane” i przeliczyć ponownie.</p>';
+      html += '</ul>';
     }
     html += repairSectionHtml(d);
   } else if (res.status === 'FEASIBLE' && state.model) {
@@ -1191,7 +1139,7 @@ function renderReport() {
     const pl = res.reason_pl || res.reason || 'Nieznany powód.';
     html += hero('bad', 'i-alert', 'Błędne dane wejściowe',
       `<p>${esc(pl)}</p>${res.reason && res.reason !== pl ? `<span class="mono">Komunikat programu: ${esc(res.reason)}</span>` : ''}
-       <p style="margin-top:10px">Popraw dane w panelu „Dane” (tabele albo surowy JSON) i przelicz ponownie.</p>`);
+       <p style="margin-top:10px">Popraw dane w panelu „Życzenia i ograniczenia” albo w surowych danych JSON (Ustawienia) i przelicz ponownie.</p>`);
   } else {
     html += hero('bad', 'i-alert', 'Błąd podczas liczenia',
       `<p>${esc(res.error || 'Nieoczekiwana odpowiedź serwera.')}</p>${res.detail ? `<span class="mono">${esc(res.detail)}</span>` : ''}`);
@@ -1273,96 +1221,199 @@ function runPendingSolve() {
 }
 
 // ============================================================ „Gdzie telewizja może wybrać mecz?”
-function toggleSlots(open) {
-  state.slots.open = open ?? !state.slots.open;
-  renderSlots();
-  if (state.slots.open) $('#slots-tool')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+
+
+
+// ============================================================ wybór telewizji: formularz w oknie
+function openPickForm(field = 'tv_picks', index = null) {
+  const d = state.data;
+  if (!d) { toast('Najpierw wybierz ligę.', true); return; }
+  const it = index !== null ? listOf(d, field)[index] : null;
+  const [a = '', b = ''] = Array.isArray(it?.teams) ? it.teams : [];
+  state.pickForm = {
+    mode: it ? 'edit' : 'add', field, index,
+    id: it?.id || nextId(d, field === 'new_tv_picks' ? 'NTV' : 'TV'),
+    round: Number.isInteger(it?.round) ? it.round : Math.min(numRounds(d), playedRounds(d) + 1),
+    a, b, home: it?.home || '', slots: null, slotsLoading: false, tried: false,
+  };
+  renderPickForm();
+  $('#pick-dialog').showModal();
 }
 
-function renderSlots() {
-  const host = $('#slots-tool');
-  const sl = state.slots;
-  host.hidden = !sl.open || !state.data;
-  $('#slots-open-btn').classList.toggle('active', sl.open);
-  if (host.hidden) return;
-  const teams = teamsOf(state.data);
-  if (!teams.includes(sl.a)) sl.a = '';
-  if (!teams.includes(sl.b)) sl.b = '';
-  const opts = (v) => `<option value="">— drużyna —</option>${teams.map((t) => `<option value="${esc(t)}"${t === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}`;
-  let html = `<div class="slots-head"><div><h3>${icon('i-grid')}Gdzie telewizja może wybrać mecz?</h3>
-      <p>Sprawdza, czy po dodaniu takiego wyboru telewizji terminarz nadal istnieje (przy obecnych warunkach).</p></div>
-      <button class="icon-btn" data-action="slots-close" title="Zamknij" aria-label="Zamknij">${icon('i-x')}</button></div>
-    <div class="slots-form">
-      <select id="slots-a" aria-label="Pierwsza drużyna">${opts(sl.a)}</select><span class="sep">–</span>
-      <select id="slots-b" aria-label="Druga drużyna">${opts(sl.b)}</select>
-      <button class="btn btn-small btn-secondary" data-action="slots-check"${sl.loading ? ' disabled' : ''}>${icon(sl.loading ? 'i-refresh' : 'i-search')}${sl.loading ? 'Sprawdzam…' : 'Sprawdź'}</button>
-    </div>`;
-  const res = sl.result;
-  if (sl.loading) {
-    html += '<div class="slots-busy"><span class="spinner sm"></span>Sprawdzam każdą kolejkę i gospodarza…</div>';
-  } else if (res && res.status === 'OK') {
-    const [a, b] = res.teams;
-    const stale = sl.dataJson !== JSON.stringify(state.data);
-    const cell = (r, host) => {
-      const v = r.home[host];
-      const label = `Kolejka ${r.round}, gospodarz ${host}`;
-      if (v === true) {
-        return `<td><button class="slot ok" data-action="slot-add" data-round="${r.round}" data-home="${esc(host)}"
-          title="${esc(label)}: można – kliknij, aby dodać taki wybór telewizji">${icon('i-plus')}</button></td>`;
-      }
-      if (v === false) return `<td><span class="slot no" title="${esc(label)}: terminarz by nie istniał">${icon('i-x')}</span></td>`;
-      return `<td><span class="slot unk" title="${esc(label)}: nie rozstrzygnięto w limicie czasu">?</span></td>`;
-    };
-    html += `<div class="slots-wrap"><table class="slots"><thead><tr><th>Kolejka</th>${res.rounds.map((r) => `<th>${r.round}</th>`).join('')}</tr></thead><tbody>
+/* Dane z tym wyborem (nowym albo zmienionym) – do walidacji, zapisu i mapy możliwych kolejek. */
+function pickTrial(withPick = true) {
+  const pf = state.pickForm;
+  const d = clone(state.data);
+  if (!Array.isArray(d[pf.field])) d[pf.field] = [];
+  const item = { id: pf.id, round: pf.round, teams: [pf.a, pf.b] };
+  if (pf.home) item.home = pf.home;
+  let index = pf.index;
+  if (pf.mode === 'edit') {
+    if (withPick) d[pf.field][index] = item; else d[pf.field].splice(index, 1);
+  } else if (withPick) {
+    d[pf.field].push(item);
+    index = d[pf.field].length - 1;
+  }
+  return { d, item, key: `${pf.field}:${index}` };
+}
+
+function slotsGridHtml(res, action, selected = null) {
+  const [a, b] = res.teams;
+  const cell = (r, host) => {
+    const v = r.home[host];
+    const label = `Kolejka ${r.round}, gospodarz ${host}`;
+    const sel = selected && selected.round === r.round && selected.home === host ? ' sel' : '';
+    if (v === true) return `<td><button class="slot ok${sel}" data-action="${action}" data-round="${r.round}" data-home="${esc(host)}" title="${esc(label)}: można – kliknij, aby wybrać">${icon('i-plus')}</button></td>`;
+    if (v === false) return `<td><span class="slot no" title="${esc(label)}: terminarz by nie istniał">${icon('i-x')}</span></td>`;
+    return `<td><span class="slot unk" title="${esc(label)}: nie rozstrzygnięto w limicie czasu">?</span></td>`;
+  };
+  return `<div class="slots-wrap"><table class="slots"><thead><tr><th>Kolejka</th>${res.rounds.map((r) => `<th>${r.round}</th>`).join('')}</tr></thead><tbody>
       <tr><th><span class="muted">gosp.</span> ${esc(a)}</th>${res.rounds.map((r) => cell(r, a)).join('')}</tr>
       <tr><th><span class="muted">gosp.</span> ${esc(b)}</th>${res.rounds.map((r) => cell(r, b)).join('')}</tr>
     </tbody></table></div>
-    <div class="slots-legend"><span><span class="slot ok mini"></span>można – kliknij, aby dodać</span>
-      <span><span class="slot no mini"></span>terminarz by nie istniał</span><span><span class="slot unk mini"></span>nie rozstrzygnięto</span></div>
-    <label class="switch small"><input type="checkbox" id="slots-autosolve"${sl.autoSolve === false ? '' : ' checked'}><span class="switch-track" aria-hidden="true"></span><span>Przelicz po dodaniu</span></label>
-    ${stale ? '<p class="slots-stale">Dane zmieniono od sprawdzenia – kliknij „Sprawdź”, aby odświeżyć siatkę.</p>' : ''}`;
-  } else if (res) {
-    html += `<div class="explain">${icon('i-info')}<span>${esc(res.reason_pl || res.reason || res.error || 'Nie udało się sprawdzić.')}</span></div>`;
-  } else {
-    html += '<p class="slots-hint">Wybierz dwie drużyny i kliknij „Sprawdź”. Zielone pola można od razu dodać jako wybór telewizji.</p>';
-  }
-  host.innerHTML = html;
+    <div class="slots-legend"><span><span class="slot ok mini"></span>można</span><span><span class="slot no mini"></span>terminarz by nie istniał</span><span><span class="slot unk mini"></span>nie rozstrzygnięto</span></div>`;
 }
 
-async function checkSlots() {
-  const sl = state.slots;
-  if (sl.loading) return;
+function renderPickForm() {
+  const pf = state.pickForm;
+  const d = state.data;
+  if (!pf || !d) return;
+  const teams = teamsOf(d);
+  const R = numRounds(d);
+  $('#pick-title').textContent = pf.mode === 'add' ? 'Nowy wybór' : `Zmień ${pf.id}`;
+  const { d: trial, key } = pickTrial(true);
+  const issues = (validate(trial).issues[key] || []).filter((x) => pf.tried || x.level === 'warn' || (pf.a && pf.b));
+  const pairOk = pf.a && pf.b && pf.a !== pf.b;
+  let slots;
+  if (pf.slotsLoading) slots = '<div class="slots-busy"><span class="spinner sm"></span>Sprawdzam każdą kolejkę i gospodarza…</div>';
+  else if (pf.slots?.status === 'OK') slots = slotsGridHtml(pf.slots, 'pick-slot', { round: pf.round, home: pf.home });
+  else if (pf.slots) slots = `<div class="explain">${icon('i-info')}<span>${esc(pf.slots.reason_pl || pf.slots.reason || pf.slots.error || 'Nie udało się sprawdzić.')}</span></div>`;
+  else slots = '';
+  $('#pick-body').innerHTML = `
+    <div class="form-grid">
+      <label class="field"><span class="field-label">Kolejka</span><select id="pf-round">${roundOptions(R, pf.round)}</select></label>
+      <label class="field"><span class="field-label">Drużyna A</span><select id="pf-a">${teamOptions(teams, pf.a)}</select></label>
+      <label class="field"><span class="field-label">Drużyna B</span><select id="pf-b">${teamOptions(teams, pf.b)}</select></label>
+      <label class="field"><span class="field-label">Gospodarz</span><select id="pf-home">${homeOptions(pf.a, pf.b, pf.home)}</select></label>
+    </div>
+    ${issues.length ? `<div class="form-issues">${issues.map((x) => `<div class="issue ${x.level}">${icon(x.level === 'error' ? 'i-alert' : 'i-info')}<span>${esc(x.msg)}</span></div>`).join('')}</div>` : ''}
+    <div class="slots-box">
+      <div class="slots-head">
+        <button class="btn btn-small btn-tv" data-action="pick-slots"${pairOk && !pf.slotsLoading ? '' : ' disabled'}>${icon('i-grid')}Sprawdź możliwe kolejki</button>
+        <span class="tip tip-right" tabindex="0" data-tip="Sprawdza, czy po dodaniu takiego wyboru telewizji terminarz nadal istnieje (przy obecnych warunkach). Kliknij zielone pole, aby od razu wybrać kolejkę i gospodarza.">?</span>
+      </div>
+      ${slots}
+    </div>`;
+  $('#pick-foot').innerHTML = `
+    ${pf.mode === 'edit' ? `<button class="btn btn-ghost danger" data-action="pick-delete">${icon('i-trash')}Usuń</button>` : ''}
+    <span class="grow"></span>
+    <button class="btn btn-ghost" data-action="dialog-close">Anuluj</button>
+    <button class="btn btn-primary" data-action="pick-save">${icon(pf.mode === 'add' ? 'i-plus' : 'i-check')}${pf.mode === 'add' ? 'Dodaj' : 'Zapisz'}</button>`;
+}
+
+function onPickChange(t) {
+  const pf = state.pickForm;
+  if (!pf) return;
+  if (t.id === 'pf-round') pf.round = parseInt(t.value, 10);
+  else if (t.id === 'pf-a' || t.id === 'pf-b') {
+    pf[t.id === 'pf-a' ? 'a' : 'b'] = t.value;
+    if (pf.home && pf.home !== pf.a && pf.home !== pf.b) pf.home = '';
+    pf.slots = null;
+  } else if (t.id === 'pf-home') pf.home = t.value;
+  renderPickForm();
+}
+
+function savePick() {
+  const pf = state.pickForm;
+  if (!pf) return;
+  pf.tried = true;
+  const { d, item, key } = pickTrial(true);
+  if ((validate(d).issues[key] || []).some((x) => x.level === 'error')) { renderPickForm(); return; }
+  state.data = d;
+  $('#pick-dialog').close();
+  afterStructuralChange({ flashId: item.id });
+  const [a, b] = item.teams;
+  toast(`${pf.mode === 'add' ? 'Dodano' : 'Zmieniono'} ${item.id}: ${item.home ? `${item.home} – ${item.home === a ? b : a}` : `${a} – ${b}`}, kolejka ${item.round}. Kliknij „Przelicz terminarz”.`);
+}
+
+async function checkPickSlots() {
+  const pf = state.pickForm;
+  if (!pf || pf.slotsLoading || !pf.a || !pf.b || pf.a === pf.b) return;
   if (state.busy) { toast('Poczekaj, aż skończy się bieżące liczenie.', true); return; }
-  if (!sl.a || !sl.b || sl.a === sl.b) { toast('Wybierz dwie różne drużyny.', true); return; }
-  if (state.jsonDirty && !applyJson()) return;
-  const v = validate(state.data);
-  if (v.errors) { toast(`Najpierw popraw ${v.errors} ${plural(v.errors, 'błąd', 'błędy', 'błędów')} w tabelach.`, true); return; }
-  const data = clone(state.data);
-  const gen = state.gen;
-  sl.loading = true;
-  sl.result = null;
-  renderSlots();
-  const res = await postJson('/api/tv-slots', { data, teams: [sl.a, sl.b], time_limit: Math.max(5, currentLimit()) });
-  sl.loading = false;
-  if (gen !== state.gen) { renderSlots(); return; }
-  sl.result = res;
-  sl.dataJson = JSON.stringify(data);
-  renderSlots();
+  const { d } = pickTrial(false);  // obecne warunki bez edytowanego wyboru
+  const v = validate(d);
+  if (v.errors) { toast(`Najpierw popraw ${v.errors} ${plural(v.errors, 'błąd', 'błędy', 'błędów')} w danych.`, true); return; }
+  pf.slotsLoading = true;
+  renderPickForm();
+  const res = await postJson('/api/tv-slots', { data: d, teams: [pf.a, pf.b], time_limit: Math.max(5, currentLimit()) });
+  if (state.pickForm !== pf) return;  // okno zamknięte w trakcie
+  pf.slotsLoading = false;
+  pf.slots = res;
+  renderPickForm();
   runPendingSolve();
 }
 
-function addSlotPick(round, home) {
-  const res = state.slots.result;
-  if (!res || res.status !== 'OK' || !state.data) return;
-  const [a, b] = res.teams;
+// ============================================================ para bezpieczeństwa: formularz w oknie
+function openPairForm(index = null) {
   const d = state.data;
-  if (!Array.isArray(d.tv_picks)) d.tv_picks = [];
-  const pick = { id: nextId(d, 'TV'), round, teams: [a, b], home };
-  d.tv_picks.push(pick);
-  afterStructuralChange({ field: 'tv_picks', index: d.tv_picks.length - 1, key: 'round' });
-  renderSlots();
-  toast(`Dodano ${pick.id}: ${home} – ${home === a ? b : a} w kolejce ${round}.`);
-  if (state.slots.autoSolve !== false) solve();
+  if (!d) { toast('Najpierw wybierz ligę.', true); return; }
+  const it = index !== null ? listOf(d, 'security_pairs')[index] : null;
+  const [a = '', b = ''] = Array.isArray(it?.teams) ? it.teams : [];
+  state.pairForm = { mode: it ? 'edit' : 'add', index, id: it?.id || nextId(d, 'B'), a, b, tried: false };
+  renderPairForm();
+  $('#pair-dialog').showModal();
+}
+
+function pairTrial() {
+  const pf = state.pairForm;
+  const d = clone(state.data);
+  if (!Array.isArray(d.security_pairs)) d.security_pairs = [];
+  const item = { id: pf.id, teams: [pf.a, pf.b] };
+  let index = pf.index;
+  if (pf.mode === 'edit') d.security_pairs[index] = item;
+  else { d.security_pairs.push(item); index = d.security_pairs.length - 1; }
+  return { d, item, key: `security_pairs:${index}` };
+}
+
+function renderPairForm() {
+  const pf = state.pairForm;
+  if (!pf || !state.data) return;
+  const teams = teamsOf(state.data);
+  $('#pair-title').textContent = pf.mode === 'add' ? 'Nowa para' : `Zmień ${pf.id}`;
+  const { d, key } = pairTrial();
+  const issues = (validate(d).issues[key] || []).filter((x) => pf.tried || (pf.a && pf.b));
+  $('#pair-body').innerHTML = `
+    <p class="form-lead">Te drużyny nie będą gospodarzami w tej samej kolejce.</p>
+    <div class="form-grid two">
+      <label class="field"><span class="field-label">Drużyna A</span><select id="pr-a">${teamOptions(teams, pf.a)}</select></label>
+      <label class="field"><span class="field-label">Drużyna B</span><select id="pr-b">${teamOptions(teams, pf.b)}</select></label>
+    </div>
+    ${issues.length ? `<div class="form-issues">${issues.map((x) => `<div class="issue ${x.level}">${icon('i-alert')}<span>${esc(x.msg)}</span></div>`).join('')}</div>` : ''}`;
+  $('#pair-foot').innerHTML = `
+    ${pf.mode === 'edit' ? `<button class="btn btn-ghost danger" data-action="pair-delete">${icon('i-trash')}Usuń</button>` : ''}
+    <span class="grow"></span>
+    <button class="btn btn-ghost" data-action="dialog-close">Anuluj</button>
+    <button class="btn btn-primary" data-action="pair-save">${icon(pf.mode === 'add' ? 'i-plus' : 'i-check')}${pf.mode === 'add' ? 'Dodaj' : 'Zapisz'}</button>`;
+}
+
+function savePair() {
+  const pf = state.pairForm;
+  if (!pf) return;
+  pf.tried = true;
+  const { d, item, key } = pairTrial();
+  if ((validate(d).issues[key] || []).some((x) => x.level === 'error')) { renderPairForm(); return; }
+  state.data = d;
+  $('#pair-dialog').close();
+  afterStructuralChange({ flashId: item.id });
+  toast(`${pf.mode === 'add' ? 'Dodano' : 'Zmieniono'} parę ${item.id}: ${item.teams.join(' ↔ ')}.`);
+}
+
+function openJson() {
+  $('#json-text').value = state.data ? prettyJson(state.data) : '';
+  $('#json-error').textContent = '';
+  $('#settings-block').open = false;
+  $('#json-dialog').showModal();
 }
 
 // ============================================================ zmiana w trakcie sezonu (K23)
@@ -1505,10 +1556,9 @@ function renderEmpty() {
   host.hidden = false;
   host.innerHTML = state.data
     ? `<div><div class="empty-ico">${icon('i-calendar')}</div><h3>Gotowe do przeliczenia</h3>
-       <p>Dodaj albo zmień wybory telewizji i pary bezpieczeństwa w panelu „Dane”, a potem kliknij <strong>Przelicz terminarz</strong>.
-       Tu pojawi się terminarz po kolejkach, macierz dom–wyjazd i raport.</p></div>`
-    : `<div><div class="empty-ico">${icon('i-file')}</div><h3>Wybierz przykład albo wczytaj plik</h3>
-       <p>Skorzystaj z listy testów jawnych w panelu „Dane” albo wczytaj własny plik JSON z danymi ligi.</p></div>`;
+       <p>Kliknij <strong>Przelicz terminarz</strong>.</p></div>`
+    : `<div><div class="empty-ico">${icon('i-file')}</div><h3>Wybierz ligę</h3>
+       <p>Wybierz ligę z listy u góry albo wczytaj własny plik JSON.</p></div>`;
 }
 
 function renderTabs() {
@@ -1529,14 +1579,11 @@ function renderTabs() {
   $('#panel-schedule').hidden = !(res && state.view === 'schedule');
   $('#panel-matrix').hidden = !(res && state.view === 'matrix');
   $('#panel-report').hidden = !(res && state.view === 'report');
-  $('#view-toolbar').hidden = !feasible || state.view === 'report';
-  const toggle = $('#diff-toggle');
-  toggle.hidden = !(feasible && state.diff && state.diff.count > 0);
-  toggle.innerHTML = `${icon(state.showDiff ? 'i-eye-off' : 'i-eye')}${state.showDiff ? 'Ukryj zmiany' : 'Pokaż zmiany'}`;
-  toggle.setAttribute('aria-pressed', String(state.showDiff));
+  $('#search-box').hidden = !feasible || state.view === 'report';
   $('#export-schedule').hidden = !feasible;
   $('#export-matrix').hidden = !feasible;
   $('#season-btn').hidden = !feasible;
+  $('#season-label').hidden = !feasible;
   $('#export-box').hidden = !res;
 }
 
@@ -1548,7 +1595,7 @@ function renderTeamList() {
 function renderResult() {
   const res = state.result;
   state.model = res?.status === 'FEASIBLE' ? buildModel(state.resultData, res) : null;
-  renderTiles();
+  renderSummary();
   renderNotices();
   renderEmpty();
   renderTabs();
@@ -1563,8 +1610,7 @@ function renderResult() {
 
 function toggleDiff() {
   state.showDiff = !state.showDiff;
-  renderTiles();
-  renderTabs();
+  renderSummary();
   renderSchedule();
   renderMatrix();
   if (state.teamView) renderTeamView();
@@ -1780,15 +1826,16 @@ function bindEvents() {
     e.target.value = '';
   });
 
-  const pane = $('#data-pane');
-  pane.addEventListener('dragover', (e) => {
-    if (![...(e.dataTransfer?.types || [])].includes('Files')) return;
-    e.preventDefault();
-    pane.classList.add('drag-over');
-  });
-  pane.addEventListener('dragleave', (e) => { if (!pane.contains(e.relatedTarget)) pane.classList.remove('drag-over'); });
-  pane.addEventListener('drop', (e) => {
-    pane.classList.remove('drag-over');
+  // Plik JSON można upuścić w dowolnym miejscu okna.
+  const drop = $('#drop-overlay');
+  let dragDepth = 0;
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  document.addEventListener('dragenter', (e) => { if (hasFiles(e)) { dragDepth += 1; drop.hidden = false; } });
+  document.addEventListener('dragleave', (e) => { if (hasFiles(e) && --dragDepth <= 0) { dragDepth = 0; drop.hidden = true; } });
+  document.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+  document.addEventListener('drop', (e) => {
+    dragDepth = 0;
+    drop.hidden = true;
     const f = e.dataTransfer?.files?.[0];
     if (!f) return;
     e.preventDefault();
@@ -1798,23 +1845,53 @@ function bindEvents() {
   document.addEventListener('change', (e) => {
     const t = e.target;
     if (!(t instanceof HTMLElement)) return;
-    if (t.dataset.key && t.dataset.field) onFieldChange(t);
-    else if (t.id === 'slots-a' || t.id === 'slots-b') {
-      state.slots[t.id === 'slots-a' ? 'a' : 'b'] = t.value;
-      state.slots.result = null;
-      renderSlots();
-    } else if (t.id === 'slots-autosolve') state.slots.autoSolve = t.checked;
-    else if (t.closest('#season-dialog')) onSeasonChange(t);
+    if (t.closest('#pick-dialog')) onPickChange(t);
+    else if (t.id === 'pr-a' || t.id === 'pr-b') {
+      state.pairForm[t.id === 'pr-a' ? 'a' : 'b'] = t.value;
+      renderPairForm();
+    } else if (t.closest('#season-dialog')) onSeasonChange(t);
   });
-  const seasonDlg = $('#season-dialog');
-  seasonDlg.addEventListener('click', (e) => { if (e.target === seasonDlg) seasonDlg.close(); });
+  // Okna dialogowe: klik w tło zamyka (Esc obsługuje przeglądarka).
+  for (const id of ['pick-dialog', 'pair-dialog', 'json-dialog', 'season-dialog']) {
+    const dl = $(`#${id}`);
+    dl.addEventListener('click', (e) => { if (e.target === dl) dl.close(); });
+  }
+  $('#pick-dialog').addEventListener('close', () => { state.pickForm = null; });
+  $('#pair-dialog').addEventListener('close', () => { state.pairForm = null; });
 
   document.addEventListener('click', (e) => {
     const btn = e.target instanceof Element ? e.target.closest('[data-action]') : null;
     if (!btn || btn.disabled) return;
     const { action, field, id } = btn.dataset;
     switch (action) {
-      case 'add-row': addRow(field); break;
+      case 'pick-new': openPickForm(); break;
+      case 'pick-edit': openPickForm(field, Number(btn.dataset.index)); break;
+      case 'pick-save': savePick(); break;
+      case 'pick-slots': checkPickSlots(); break;
+      case 'pick-slot':
+        if (state.pickForm) {
+          state.pickForm.round = Number(btn.dataset.round);
+          state.pickForm.home = btn.dataset.home;
+          savePick();
+        }
+        break;
+      case 'pick-delete': {
+        const pf = state.pickForm;
+        $('#pick-dialog').close();
+        if (pf) deleteRow(pf.field, pf.index);
+        break;
+      }
+      case 'pair-new': openPairForm(); break;
+      case 'pair-edit': openPairForm(Number(btn.dataset.index)); break;
+      case 'pair-save': savePair(); break;
+      case 'pair-delete': {
+        const pf = state.pairForm;
+        $('#pair-dialog').close();
+        if (pf) deleteRow('security_pairs', pf.index);
+        break;
+      }
+      case 'json-open': openJson(); break;
+      case 'dialog-close': btn.closest('dialog')?.close(); break;
       case 'del-row': deleteRow(field, Number(btn.dataset.index)); break;
       case 'del-cond': deleteCondition(id); break;
       case 'remove-cond': removeConditionAndSolve(id); break;
@@ -1837,11 +1914,7 @@ function bindEvents() {
       case 'toggle-diff': toggleDiff(); break;
       case 'find-repair': findRepair(); break;
       case 'apply-repair': applyRepair(); break;
-      case 'slots-open': toggleSlots(); break;
-      case 'slots-close': toggleSlots(false); break;
-      case 'slots-check': checkSlots(); break;
-      case 'slot-add': addSlotPick(Number(btn.dataset.round), btn.dataset.home); break;
-      case 'season-open': openSeason(); break;
+      case 'season-open': $('#export-box').open = false; openSeason(); break;
       case 'season-run': runSeason(); break;
       case 'season-close': $('#season-dialog').close(); break;
       default: break;
@@ -1878,10 +1951,6 @@ function bindEvents() {
     }
   });
 
-  $('#json-text').addEventListener('input', () => {
-    state.jsonDirty = true;
-    $('#json-dirty').hidden = false;
-  });
   $('#json-apply').addEventListener('click', () => { if (applyJson()) toast('Zastosowano dane z JSON.'); });
   $('#json-format').addEventListener('click', () => {
     try {
