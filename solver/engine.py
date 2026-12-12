@@ -4,9 +4,12 @@ Przebieg dla jednego testu:
   1. Konstrukcja z tablic Bergera (`pattern.py`): w ułamku sekundy daje terminarz z minimalną
      liczbą przerw, jeśli da się go dopasować do warunków. Sprawdzony niezależnie (`check.py`)
      trafia od razu do pliku wyniku.
-  2. Pełny model CP-SAT (`rules.py`) z podpowiedzią z kroku 1 poprawia wynik (mniej przerw,
-     mniej zmian w K23) albo dowodzi, że terminarza nie ma.
-  3. Przy sprzeczności: nieredukowalny zbiór kolidujących warunków (K19, K20).
+  2. Gdy żadna tablica nie pasuje, a oceniane są przerwy (jedna runda, 10–20 drużyn): pełny model
+     z limitem przerw na drużynę (`_capped_stages`) – uogólnienie szkieletu, które szybko daje
+     terminarze bliskie minimum i potrafi dowieść, że minimum to N przerw.
+  3. Pełny model CP-SAT (`rules.py`) z podpowiedzią z poprzednich kroków poprawia wynik (mniej
+     przerw, mniej zmian w K23) albo dowodzi, że terminarza nie ma.
+  4. Przy sprzeczności: nieredukowalny zbiór kolidujących warunków (K19, K20).
 Zmiana w trakcie sezonu (K23) zamiast kroku 1 ma naprawę lokalną (`_Repair`): wiele małych
 modeli z kilkoma „wolnymi” kolejkami; pełny model liczy dopiero, gdy naprawa nic nie znalazła.
 
@@ -40,6 +43,7 @@ class Incumbent:
     def __init__(self, inst: Instance, writer: Writer, soft: tuple[str, ...]):
         self.inst, self.writer, self.soft = inst, writer, soft
         self.want_breaks = any(c in BREAK_OBJECTIVES for c in inst.scored)
+        self.lower_bound = breaks_lower_bound(inst)   # może wzrosnąć po dowodzie (zob. _capped_stages)
         self.key = None
         self.matches = None
         self._pending = False
@@ -98,10 +102,15 @@ class _Saver(cp_model.CpSolverSolutionCallback):
         super().__init__()
         self.lm, self.inc = lm, inc
         self.found = False
+        self.best = False          # znaleziono terminarz, którego nie da się poprawić
 
     def on_solution_callback(self) -> None:
         self.found = True
-        self.inc.offer(self.lm.schedule(self.Value))
+        season = self.lm.schedule(self.Value)
+        self.inc.offer(season)
+        if _provably_best(self.lm.inst, self.inc, season):
+            self.best = True
+            self.StopSearch()
 
 
 def _changes(lm):
@@ -356,7 +365,76 @@ def _provably_best(inst: Instance, inc: Incumbent, season) -> bool:
         return False
     if not inc.want_breaks:
         return True
-    return count_breaks(inst, season) <= breaks_lower_bound(inst)
+    return count_breaks(inst, season) <= inc.lower_bound
+
+
+def _autumn(inst: Instance, season) -> list[tuple[int, int, int]]:
+    """Cały sezon w nazwach -> mecze jesienne (kolejka 0-based, gospodarz, gość) w indeksach."""
+    idx = {t: k for k, t in enumerate(inst.teams)}
+    return [(r - 1, idx[h], idx[a]) for r, h, a in season if r <= inst.rounds_per_leg]
+
+
+CAP_TEAMS = range(10, 21)   # mniejsze ligi pełny model rozwiązuje do końca; w większych etap nie zdąża w limicie
+CAP_ONE_TEAMS = 16          # do tylu drużyn opłaca się zacząć od limitu 1 (rozstrzyga się w 1–2 s)
+CAP_NO_SOLUTION = 0.35      # część czasu, po której etap bez żadnego terminarza jest przerywany
+
+
+def _capped_model(inst: Instance, soft, cap: int):
+    """Pełny model z celem i dodatkowym limitem: każda drużyna ma najwyżej `cap` przerw."""
+    lm = build(inst, soft=soft)
+    _objective(lm)
+    for i in range(lm.n):
+        lm.m.Add(sum(lm.brk[i, r] for r in range(1, lm.R)) <= cap)
+    return lm
+
+
+def _capped_stages(inst: Instance, inc: Incumbent, soft, deadline: float, workers: int, seed=None) -> bool:
+    """Szkielet uogólniony: pełny model z limitem przerw NA DRUŻYNĘ (kolejno 1, 2, 3).
+
+    Terminarze z tablic Bergera to szczególny przypadek limitu 1 (każda drużyna ma najwyżej jedną
+    przerwę). Limit bardzo zawęża wzorce dom–wyjazd, więc CP-SAT szybko dochodzi do terminarzy
+    z małą liczbą przerw, także gdy żadna tablica Bergera nie pasuje do wyborów telewizji.
+    Limit to tylko zawężenie: każdy znaleziony terminarz jest poprawny dla całego zadania,
+    a brak terminarza w etapie niczego nie przesądza (dalej liczy pełny model).
+
+    Jedna runda, parzysta liczba drużyn: terminarz z N−2 przerwami ma dokładnie jedną przerwę
+    u N−2 drużyn, a łączna liczba przerw jest parzysta (w każdej kolejce gospodarzy jest N/2,
+    więc przerw „dom–dom” jest tyle co „wyjazd–wyjazd”). Jeśli więc model z limitem 1 bez warunków
+    miękkich jest sprzeczny, minimum wynosi co najmniej N – podnosimy dolne ograniczenie; jeśli
+    jego optimum to N, jest to minimum całego zadania.
+
+    `seed`: podpowiedź (szkielet łamiący najmniej warunków), dopóki nie ma własnego terminarza.
+    Zwraca True, gdy najlepszy terminarz jest dowiedzionym minimum (koniec liczenia)."""
+    assert inst.legs == 1 and not inst.has_byes and not inst.in_season
+    for cap in ((1, 2, 3) if inst.n <= CAP_ONE_TEAMS else (2, 3)):
+        if deadline - time.monotonic() < 1.0:
+            break
+        lm = _capped_model(inst, soft, cap)
+        _hint(lm, _autumn(inst, inc.matches) if inc.matches is not None else seed)
+        left = deadline - time.monotonic()
+        solver = cp_model.CpSolver()
+        solver.parameters.num_workers = workers
+        # Limit 1 rozstrzyga się szybko albo wcale; limity 2 i 3 liczą do końca czasu, o ile dają terminarze.
+        solver.parameters.max_time_in_seconds = max(0.2, min(0.15 * left, 6.0) if cap == 1 else left)
+        cb = _Saver(lm, inc)
+        watchdog = threading.Timer(CAP_NO_SOLUTION * left, lambda: cb.found or solver.StopSearch())
+        watchdog.daemon = True
+        watchdog.start()
+        status = solver.Solve(lm.m, cb)
+        watchdog.cancel()
+        inc.flush()
+        _log(f"limit {cap} przerw na drużynę: {solver.StatusName(status)}, "
+             f"najlepszy wynik: {-inc.key[1] if inc.key else 'brak'}")
+        if cb.best:
+            return True
+        if cap == 1 and not soft:
+            if status == cp_model.INFEASIBLE:
+                inc.lower_bound = max(inc.lower_bound, inst.n)
+            elif status == cp_model.OPTIMAL:
+                return True        # optimum z limitem 1 to N przerw, a N−2 też mieściłoby się w limicie 1
+        if cap > 1 and status not in (cp_model.OPTIMAL, cp_model.INFEASIBLE):
+            break                  # koniec czasu albo etap bez terminarza: wyższy limit nie pomoże
+    return False
 
 
 def solve(inst: Instance, writer: Writer, deadline: float, workers: int = 8) -> str:
@@ -396,6 +474,15 @@ def _solve(inst: Instance, writer: Writer, deadline: float, workers: int, soft, 
             # Brak idealnego szkieletu: szkielet łamiący jak najmniej warunków jako podpowiedź.
             budget = min(3.0, 0.08 * (deadline - time.monotonic()))
             seed = pattern_schedule(inst, time.monotonic() + budget, workers=min(2, workers), relax=True)
+        if (inc.matches is None and inc.want_breaks and inst.legs == 1 and not inst.has_byes
+                and inst.n in CAP_TEAMS and os.environ.get("SOLVER_NO_CAP") != "1"):
+            if _capped_stages(inst, inc, soft, deadline, workers, seed):
+                _log("dowiedzione minimum przerw: koniec bez dalszego liczenia")
+                return "FEASIBLE"
+            if inc.matches is not None:
+                if deadline - time.monotonic() < 1.0:
+                    return "FEASIBLE"      # etapy z limitem zużyły czas; wynik jest już zapisany
+                seed = _autumn(inst, inc.matches)
 
     phases = [soft, ()] if soft else [()]
     for k, s in enumerate(phases):

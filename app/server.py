@@ -17,6 +17,8 @@ Endpointy:
     POST /api/tv-slots           {"data", "teams": [A, B]} -> kolejki, w których telewizja może wybrać mecz A–B
     POST /api/chat               {"messages", "data", "result", "settings"} -> asystent operatora (model w chmurze)
     POST /api/referees           {"data", "matches"} -> obsada sędziów: bez sędziów „u siebie”, najkrótsze dojazdy
+    POST /api/attractiveness     {"data", "matches"?} -> hity (star power, derby) i ocena ich rozłożenia po kolejkach
+    POST /api/withdraw           {"data", "matches", "withdrawn": [...], "played_rounds"} -> reszta sezonu po wycofaniu drużyn
 """
 from __future__ import annotations
 
@@ -260,6 +262,33 @@ def run_referees(body, workers: int) -> dict:
         return assign_referees(body["data"], body["matches"], time_limit=tl, workers=workers)
 
 
+def run_attractiveness(body) -> dict:
+    """Hity sezonu i ich rozłożenie w terminarzu; `matches` opcjonalne (sama lista hitów)."""
+    from solver.attractiveness import analyze, top_matches
+
+    if not isinstance(body, dict) or not isinstance(body.get("data"), dict):
+        raise BadRequest("Wyślij kopertę {\"data\": {...}, \"matches\": [...]}.")
+    data, matches = body["data"], body.get("matches")
+    if isinstance(matches, list) and matches:
+        return analyze(data, matches)
+    return {"top": top_matches(data), "summary": "Najatrakcyjniejsze mecze sezonu (przed ułożeniem terminarza)."}
+
+
+def run_withdraw(body, workers: int) -> dict:
+    """Wycofanie drużyn w trakcie sezonu: odwołane mecze i przeliczona reszta sezonu."""
+    from solver.withdrawal import withdraw
+
+    if (not isinstance(body, dict) or not isinstance(body.get("data"), dict)
+            or not isinstance(body.get("matches"), list) or not isinstance(body.get("withdrawn"), list)):
+        raise BadRequest("Wyślij kopertę {\"data\", \"matches\", \"withdrawn\": [...], \"played_rounds\"}.")
+    p = body.get("played_rounds", 0)
+    if not isinstance(p, int) or isinstance(p, bool):
+        raise BadRequest("Pole played_rounds musi być liczbą całkowitą.")
+    with _SOLVE_LOCK:
+        return withdraw(body["data"], body["matches"], [str(w) for w in body["withdrawn"]], p,
+                        time_limit=10, workers=workers)
+
+
 # ============================================================ HTTP
 class Handler(BaseHTTPRequestHandler):
     server_version = "TerminarzPZPN/1.0"
@@ -342,7 +371,9 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         routes = {"/api/solve": self._post_solve, "/api/repair": self._post_repair,
                   "/api/tv-slots": self._post_tv_slots, "/api/chat": self._post_chat,
-                  "/api/referees": lambda body: run_referees(body, self.workers)}
+                  "/api/referees": lambda body: run_referees(body, self.workers),
+                  "/api/attractiveness": run_attractiveness,
+                  "/api/withdraw": lambda body: run_withdraw(body, self.workers)}
         handler = routes.get(path)
         if handler is None:
             return self._error(404, f"Nie znaleziono: {path}")

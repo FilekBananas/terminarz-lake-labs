@@ -35,6 +35,11 @@ dom–wyjazd, eksport CSV): zob. [`app/README.md`](app/README.md).
    przypisania drużyn do pozycji tablicy (N×N zmiennych), które spełnia wybory telewizji,
    bezpieczeństwo i pozostałe warunki. Gdy się uda, w ułamku sekundy mamy terminarz
    o optymalnej liczbie przerw; po niezależnym sprawdzeniu (`solver/check.py`) trafia do pliku wyniku.
+   Gdy żadna tablica nie pasuje, a oceniane są przerwy (jedna runda, 10–20 drużyn), liczymy pełny
+   model z limitem przerw na drużynę: najpierw 1 (tablice Bergera to jego szczególny przypadek),
+   potem 2 i 3 (`engine._capped_stages`). Limit zawęża wzorce dom–wyjazd, więc dobre terminarze
+   pojawiają się dużo szybciej (K3_01: 18–22 przerwy zamiast 24–28; cel jury 26). Sprzeczny limit 1
+   dowodzi, że minimum to co najmniej N przerw, co pozwala skończyć zaraz po znalezieniu takiego terminarza.
 2. **Pełny model CP-SAT** (`solver/model.py`, `solver/rules.py`). Zmienne `x[i, j, r]`
    („i podejmuje j w kolejce r”) tylko dla rundy jesiennej; wiosna jest lustrem. Liga
    nieparzysta: pauza to mecz z drużyną-widmem, więc to zwykły system kołowy N+1 drużyn.
@@ -68,8 +73,34 @@ liczymy ponownie bez nich. `UNKNOWN` tylko gdy w limicie nie ma żadnego poprawn
 | `solver/output.py` | format wyniku, zapis atomowy, liczenie przerw |
 | `solver/api.py` | rozwiązywanie w procesie dla aplikacji i testów, opisy warunków |
 | `solver/diagnose.py` | diagnostyka pliku wyniku |
+| `solver/referees.py` | dodatek: obsada sędziów (bez meczów „u siebie”, najkrótsze dojazdy) |
+| `solver/attractiveness.py` | dodatek: star power, derby, hity rozłożone po kolejkach |
+| `solver/withdrawal.py` | dodatek: wycofanie drużyn w trakcie sezonu |
 | `app/` | aplikacja operatora |
 | `tests/` | testy automatyczne |
+
+## Dodatki z rozmowy z zespołem technicznym PZPN
+
+Poza oceną automatyczną (program `solve` ich nie używa; dane mogą zawierać dodatkowe pola,
+które solver pomija). Każdy dodatek zwraca też zdanie po polsku, co zrobił.
+
+- **Obsada sędziów** (`POST /api/referees`): jeden sędzia główny na mecz.
+  - Warunki twarde: sędzia nie prowadzi meczu drużyny ze swojego miasta; ma najwyżej jeden mecz w kolejce.
+  - Cel: najkrótszy łączny dojazd (miasto sędziego → stadion, w linii prostej).
+  - Sprawiedliwość: obciążenie w pasie średnia ±1.
+  - Kadrę podaje pole `referees: [{id, city}]`, miasta drużyn `team_cities`; domyślnie przykładowa kadra (2× więcej sędziów niż meczów w kolejce).
+  - Na testach jawnych dojazdy są o 40–55% krótsze niż przy obsadzie po kolei.
+- **Atrakcyjność** (`POST /api/attractiveness`):
+  - Wartość meczu to suma „star power” drużyn (pole `star_power`, domyślnie wartości przykładowe) plus premia za derby (miasta bliżej niż 75 km).
+  - Hity sezonu to tyle najatrakcyjniejszych meczów, ile kolejek w rundzie.
+  - Pole `spread_hits: {id, matches}` rozkłada hity po różnych kolejkach. Rozpisujemy je na warunki K16 (min. odstęp 1), więc solver to gwarantuje, a przy sprzeczności raport wskazuje kolidujące hity.
+- **Wycofanie drużyny w trakcie sezonu** (`POST /api/withdraw`):
+  - Jedna drużyna: rywale pauzują.
+  - Dwie i więcej: reszta sezonu jest przeliczana (ten sam gospodarz, rozegrane kolejki i wybory TV bez zmian, pary bezpieczeństwa i limit serii obowiązują), żeby sezon skończył się jak najwcześniej przy najmniejszej liczbie przesunięć.
+  - Regulamin: poniżej 50% rozegranych meczów wyniki wycofanej drużyny są anulowane.
+
+Beniaminek „u siebie na start” i „gorące daty” (np. derby śląskie na Barbórkę) zapisujemy
+istniejącymi warunkami: nakaz gry u siebie (K14) i wybór telewizji w danej kolejce (H4).
 
 ## Jak dodać regułę
 
