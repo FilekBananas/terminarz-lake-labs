@@ -71,16 +71,31 @@
     <h1>Terminarz ligi</h1>
   </div>
   <div class="league-picker">
-    <label class="sr-only" for="example-select">Liga (test jawny z pakietu)</label>
-    <select id="example-select" title="Wybierz ligę (test jawny z pakietu)"><option value="">Wczytywanie listy…</option></select>
+    <div class="picker" id="picker">
+      <button class="picker-btn" id="picker-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="picker-pop" title="Wybierz ligę (test jawny z pakietu)">
+        <span class="pk-dot" id="picker-dot"></span>
+        <span class="picker-text"><strong id="picker-label">Wczytywanie listy…</strong><span class="picker-sub" id="picker-sub"></span></span>
+        <svg class="ico chev"><use href="#i-chev-down"/></svg>
+      </button>
+      <div class="picker-pop" id="picker-pop" hidden>
+        <div class="picker-search">
+          <svg class="ico"><use href="#i-search"/></svg>
+          <input type="search" id="picker-search" placeholder="Szukaj testu…" autocomplete="off" aria-label="Szukaj testu"
+            role="combobox" aria-expanded="true" aria-controls="picker-list" aria-autocomplete="list">
+        </div>
+        <div class="picker-list" id="picker-list" role="listbox" aria-label="Testy jawne"></div>
+      </div>
+    </div>
     <span class="tip tip-right" id="example-tip" tabindex="0" data-tip="Wybierz ligę z testów jawnych albo wczytaj własny plik JSON (przycisk obok albo przeciągnięcie pliku na okno).">?</span>
-    <label class="icon-btn file-btn" title="Wczytaj własny plik JSON (albo upuść plik na okno)">
-      <input type="file" id="file-input" accept=".json,application/json" hidden>
+    <input type="file" id="file-input" class="sr-only" accept=".json,application/json" tabindex="-1" aria-hidden="true">
+    <button class="icon-btn hdr-btn" data-action="file-open" title="Wczytaj plik danych ligi (JSON) – albo upuść plik na okno" aria-label="Wczytaj plik danych ligi (JSON)">
       <svg class="ico"><use href="#i-upload"/></svg>
-      <span class="sr-only">Wczytaj plik JSON</span>
-    </label>
-    <button class="btn btn-small btn-secondary ed-open" data-action="ed-open" title="Edytor wszystkich danych ligi (bez pisania JSON)">
-      <svg class="ico"><use href="#i-sliders"/></svg><span>Edytor danych</span>
+    </button>
+    <button class="icon-btn hdr-btn" data-action="data-download" title="Pobierz dane ligi (JSON)" aria-label="Pobierz dane ligi (JSON)">
+      <svg class="ico"><use href="#i-download"/></svg>
+    </button>
+    <button class="btn btn-small btn-primary hdr-chat" data-action="chat-open" title="Asystent terminarza">
+      <svg class="ico"><use href="#i-chat"/></svg><span>Asystent</span>
     </button>
   </div>
 </header>
@@ -93,6 +108,15 @@
       <span class="tip tip-right" tabindex="0" data-tip="Wybory telewizji i wymogi bezpieczeństwa, które terminarz musi spełnić. Kliknij pozycję, aby ją zmienić; kosz usuwa ją z danych.">?</span>
     </div>
     <div class="pane-scroll">
+      <section class="block league-block" id="league-block">
+        <div class="league-row">
+          <span class="kind-ico"><svg class="ico"><use href="#i-group"/></svg></span>
+          <span class="league-line" id="league-line">—</span>
+          <button class="icon-btn" id="league-edit-btn" data-action="league-edit" title="Drużyny, liczba rund, najdłuższa seria" aria-label="Zmień ligę" aria-expanded="false"><svg class="ico"><use href="#i-edit"/></svg></button>
+        </div>
+        <div class="league-pop" id="league-pop" hidden></div>
+      </section>
+
       <section class="block" id="tv-block">
         <div class="block-head">
           <h3><span class="kind-ico kind-tv"><svg class="ico"><use href="#i-tv"/></svg></span>Wybory telewizji<span class="count" id="tv-count"></span></h3>
@@ -111,10 +135,17 @@
         <button class="btn btn-add" data-action="pair-new"><svg class="ico"><use href="#i-plus"/></svg>Dodaj parę</button>
       </section>
 
-      <details class="block fold" id="other-block">
-        <summary><span class="kind-ico"><svg class="ico"><use href="#i-file"/></svg></span>Inne ograniczenia<span class="count" id="other-count"></span><svg class="ico chev"><use href="#i-chev-down"/></svg></summary>
-        <ul class="other-list" id="other-list"></ul>
-      </details>
+      <section class="block" id="other-block">
+        <div class="block-head">
+          <h3><span class="kind-ico"><svg class="ico"><use href="#i-ban"/></svg></span>Inne ograniczenia<span class="count" id="other-count"></span></h3>
+          <span class="tip tip-right" tabindex="0" data-tip="Grupy bezpieczeństwa, zakazy i nakazy gry u siebie, mecze zakazane i mecze rozdzielone. Kliknij pozycję, aby ją zmienić; kosz usuwa ją z danych.">?</span>
+        </div>
+        <ul class="cond-rows" id="other-list"></ul>
+        <details class="menu add-menu" id="other-add-menu">
+          <summary class="btn btn-add"><svg class="ico"><use href="#i-plus"/></svg>Dodaj ograniczenie<svg class="ico chev"><use href="#i-chev-down"/></svg></summary>
+          <div class="menu-list" role="menu" id="other-add-list"></div>
+        </details>
+      </section>
 
       <details class="block fold" id="settings-block">
         <summary><span class="kind-ico"><svg class="ico"><use href="#i-gear"/></svg></span>Ustawienia<svg class="ico chev"><use href="#i-chev-down"/></svg></summary>
@@ -280,42 +311,14 @@
   </div>
 </dialog>
 
-<!-- Edytor danych ligi: wszystkie pola pliku testu bez pisania JSON -->
-<dialog class="editor-dialog" id="editor-dialog" aria-labelledby="ed-title">
-  <div class="ed-head">
-    <div class="td-title"><span class="td-kicker">Edytor danych ligi</span><h2 id="ed-title">liga</h2></div>
-    <div class="ed-actions">
-      <button class="btn btn-small btn-ghost" data-action="ed-new"><svg class="ico"><use href="#i-plus"/></svg>Nowa liga…</button>
-      <label class="btn btn-small btn-ghost file-btn"><input type="file" id="ed-file" accept=".json,application/json" hidden><svg class="ico"><use href="#i-upload"/></svg>Wczytaj plik</label>
-      <button class="btn btn-small btn-ghost" data-action="ed-download"><svg class="ico"><use href="#i-download"/></svg>Pobierz JSON</button>
-      <span class="ed-sep"></span>
-      <button class="btn btn-small btn-ghost" data-action="ed-cancel">Anuluj</button>
-      <button class="btn btn-small btn-primary" data-action="ed-apply"><svg class="ico"><use href="#i-refresh"/></svg>Zastosuj i przelicz</button>
-    </div>
-  </div>
-  <div class="ed-main">
-    <div class="ed-form" id="ed-form"></div>
-    <aside class="ed-side">
-      <div class="ed-status" id="ed-status"></div>
-      <div class="ed-json-head"><span>Podgląd JSON <span class="muted">(tylko do odczytu)</span></span>
-        <button class="btn btn-small btn-ghost" data-action="ed-copy"><svg class="ico"><use href="#i-copy"/></svg>Kopiuj</button></div>
-      <pre class="ed-json" id="ed-json"></pre>
-    </aside>
-  </div>
-</dialog>
-
-<!-- Nowa liga: kreator -->
-<dialog class="modal-dialog narrow" id="wizard-dialog" aria-labelledby="wizard-title">
+<!-- Jedno ograniczenie (2–4 pola) -->
+<dialog class="modal-dialog narrow" id="cond-dialog" aria-labelledby="cond-title">
   <div class="td-head">
-    <div class="td-title"><span class="td-kicker">Edytor danych</span><h2 id="wizard-title">Nowa liga</h2></div>
+    <div class="td-title"><span class="td-kicker" id="cond-kicker">Warunek</span><h2 id="cond-title">Nowy warunek</h2></div>
     <div class="td-nav"><button class="icon-btn" data-action="dialog-close" title="Zamknij (Esc)" aria-label="Zamknij"><svg class="ico"><use href="#i-x"/></svg></button></div>
   </div>
-  <div class="td-body" id="wizard-body"></div>
-  <div class="modal-foot">
-    <span class="grow"></span>
-    <button class="btn btn-ghost" data-action="dialog-close">Anuluj</button>
-    <button class="btn btn-primary" data-action="wizard-create"><svg class="ico"><use href="#i-plus"/></svg>Utwórz</button>
-  </div>
+  <div class="td-body" id="cond-body"></div>
+  <div class="modal-foot" id="cond-foot"></div>
 </dialog>
 
 <!-- Asystent terminarza: rozmowa po polsku, asystent zmienia dane i przelicza terminarz -->

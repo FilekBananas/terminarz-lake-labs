@@ -44,18 +44,29 @@ Zasada: na pierwszy rzut oka widać ligę, listę wyborów telewizji, przycisk *
 i terminarz. Wyjaśnienia pojęć są w podpowiedziach „?”, rzadziej używane funkcje w zwiniętych
 sekcjach, oknach i menu.
 
-- **Pasek u góry**: tytuł, wybór ligi (testy jawne z pakietu; opis testu w podpowiedzi „?”),
-  ikona wczytania własnego pliku JSON (plik można też upuścić na okno) i przycisk
-  **Edytor danych**. Po starcie i po każdej zmianie ligi aplikacja od razu przelicza terminarz.
-- **Panel „Życzenia i ograniczenia”** (po lewej):
+- **Pasek u góry**: tytuł; wybór ligi jako lista z wyszukiwarką („Szukaj testu…”), grupami
+  warunków i kropką statusu (zielona: z rozwiązaniem, czerwona: bez), obsługiwana też klawiaturą
+  (strzałki, Enter, Esc); opis testu w podpowiedzi „?”; ikona **wczytaj plik** (wybór pliku .json,
+  plik można też upuścić na okno; błędny plik daje czytelny komunikat), ikona **pobierz dane
+  ligi (JSON)** i przycisk **Asystent**. Po starcie, po zmianie ligi i po wczytaniu pliku
+  aplikacja od razu przelicza terminarz.
+- **Panel „Życzenia i ograniczenia”** (po lewej) – tu są i tu się edytuje wszystkie dane ligi:
+  - **Liga**: jedna linijka („16 drużyn · 1 runda · seria ≤ 3”) i ołówek, który otwiera małe
+    okienko: drużyny jako chipy (klik w nazwę = zmiana nazwy w miejscu, × = usunięcie
+    z potwierdzeniem, gdy drużyna ma warunki; pole „Dodaj drużynę”), przełącznik 1/2 rundy
+    i stepper najdłuższej serii. Przy nieparzystej liczbie drużyn pauzy włączają się same.
+    Zmiana nazwy drużyny zmienia ją we wszystkich warunkach.
   - **Wybory telewizji** jako lista kart tylko do odczytu („kol. 3 · Legia – Wisla · gosp.
     dowolny”). Klik w kartę otwiera edycję, kosz usuwa. **Dodaj wybór TV** otwiera okno z czterema
     polami (kolejka, drużyny, gospodarz) i przyciskiem **Sprawdź możliwe kolejki**: mapa kolejek ×
     gospodarz pokazuje, gdzie po dodaniu wyboru terminarz nadal istnieje (zielone: można,
     czerwone: nie, szare: nie rozstrzygnięto); klik w zielone pole od razu dodaje wybór.
   - **Pary bezpieczeństwa** jako chipy „Legia ↔ Polonia” i przycisk **Dodaj parę** (małe okno).
-  - **Inne ograniczenia** (zwinięte): zakazy i nakazy gry u siebie, mecze zakazane i rozdzielone,
-    grupy bezpieczeństwa oraz parametry ligi (najdłuższa seria, limit przerw, pauzy, tryb sezonu).
+  - **Inne ograniczenia**: grupy bezpieczeństwa, zakazy i nakazy gry u siebie, mecze zakazane
+    i mecze rozdzielone jako zdania z ikoną typu („Lech nie gra u siebie w kolejkach 4–6”).
+    Klik = edycja w małym oknie, kosz = usunięcie, **Dodaj ograniczenie ▾** = menu typów i okno
+    z 2–4 polami. Błędy i ostrzeżenia są pokazane przy pozycji. Pole `scored` zostaje w danych
+    bez zmian (nie jest pokazywane).
   - **Ustawienia** (zwinięte): limit czasu (domyślnie 10 s), **Zmieniaj jak najmniej**
     i **Minimalizuj przerwy** (oba domyślnie włączone) oraz **Surowe dane JSON…** (okno edycji).
   - Na dole przyklejony czerwony przycisk **Przelicz terminarz** (`Ctrl+Enter`); pulsuje, gdy
@@ -88,7 +99,7 @@ sekcjach, oknach i menu.
   gotowy terminarz. Przy poprawnym terminarzu niezależna kontrola każdego warunku z danych
   i reguł ligi (H2, H3, H6, lustro, limit przerw).
 - **Menu „Więcej ▾”** nad wynikiem:
-  - **Dane ligi (JSON)**: plik wejściowy ze wszystkimi zmianami (z panelu, edytora i asystenta),
+  - **Dane ligi (JSON)**: plik wejściowy ze wszystkimi zmianami (z panelu i asystenta),
     bez pól pomocniczych aplikacji – poprawne wejście dla `./solve --input plik.json`.
   - **Eksport wyniku**: CSV terminarza (`kolejka;gospodarz;gość`), CSV macierzy dom–wyjazd z liczbą
     przerw oraz wynik JSON w formacie z karty. CSV ma separator średnik, kodowanie UTF-8 z BOM
@@ -99,33 +110,10 @@ sekcjach, oknach i menu.
     Rozegrane kolejki są zablokowane. Przy dwóch rundach wiosna pozostaje lustrem jesieni, więc
     lustra rozegranych kolejek też są ustalone; okno proponuje tylko kolejki, które mogą się zmienić.
 
-## Edytor danych
-
-Pełnoekranowy edytor pliku testu (przycisk **Edytor danych** w górnym pasku). Pracuje na kopii
-danych; nic się nie zmienia, dopóki nie klikniesz **Zastosuj i przelicz**.
-
-- **Liga**: drużyny (dodaj, zmień nazwę, kolejność, usuń). Zmiana nazwy aktualizuje wszystkie
-  warunki z tą drużyną (także poprzedni terminarz), a usunięcie drużyny usuwa jej warunki po
-  potwierdzeniu z listą identyfikatorów. Liczba rund (1/2), pauzy (`allow_byes`; przy nieparzystej
-  liczbie drużyn edytor pokazuje błąd H1 z przyciskiem „Włącz pauzy”), najdłuższa seria
-  (`max_streak`), limit przerw na drużynę (`max_breaks_per_team`) i oceniane warunki (`scored`)
-  jako pola wyboru z krótkimi opisami.
-- **Warunki**: wybory telewizji, pary i grupy bezpieczeństwa, zakazy i nakazy gry u siebie,
-  mecze zakazane i rozdzielone – każda pozycja jako karta z listami drużyn i kolejkami do
-  zaznaczenia (chipy 1…R). Identyfikatory są nadawane automatycznie, ale można je zmienić
-  (unikalne, bez kodów reguł H1–H6/MIRROR).
-- **Zmiana w trakcie sezonu**: przełącznik trybu, „Użyj ostatniego wyniku jako poprzedniego
-  terminarza”, liczba rozegranych kolejek i nowe wybory telewizji (`new_tv_picks`).
-- **Walidacja na żywo** (jak parser solvera): błędy blokują „Zastosuj”, ostrzeżenia uprzedzają
-  o pewnej sprzeczności (np. drużyna w dwóch parach bezpieczeństwa, za niski limit grupy przy
-  dwóch rundach). Kliknięcie nazwy sekcji przewija do niej.
-- **Akcje**: **Nowa liga…** (kreator: 2–30 drużyn z listą nazw klubów, liczba rund; przy
-  nieparzystej liczbie drużyn pauzy włączone), **Wczytaj plik**, **Pobierz JSON** (nazwa jak
-  test albo `liga.json`), podgląd JSON obok z przyciskiem **Kopiuj**.
-
 ## Asystent
 
-Pływający przycisk **Asystent** (prawy dolny róg) otwiera panel rozmowy. Na szerokim ekranie
+Przycisk **Asystent** w górnym pasku (a gdy pasek zniknie z widoku przy przewijaniu na wąskim
+ekranie – pływający przycisk w prawym dolnym rogu) otwiera panel rozmowy. Na szerokim ekranie
 treść strony przesuwa się w lewo, więc wynik jest widoczny obok czatu; na telefonie panel zajmuje
 cały ekran. Enter wysyła, Shift+Enter dodaje nową linię, „Wyczyść” kasuje rozmowę (historia jest
 też zapisywana w pamięci przeglądarki).
@@ -181,9 +169,10 @@ Kolejne kroki zostały sprawdzone na teście `base_01`; pkt 1–4 to punkty ocen
    1–3, nowy wybór telewizji w kolejce 5 Legia – Gornik u Gornika, zamknięcie stadionu Wisły
    w kolejkach 6 i 7. **Przelicz zmianę**: kolejki 1–3 mają kłódkę, solver zmienia tylko kilka
    meczów (w próbie 4 z 28).
-9. **Edytor danych i eksport.** **Edytor danych** → zmień nazwę drużyny albo dodaj warunek (np. grupę
-   bezpieczeństwa), **Pobierz JSON**; potem **Więcej ▾ → Dane ligi (JSON)** zapisuje bieżące dane
-   jako poprawne wejście dla `./solve`. **Nowa liga…** z 9 drużynami włącza pauzy i daje terminarz.
+9. **Edycja danych i plik.** W panelu: ołówek przy „Lidze” → kliknij nazwę drużyny i zmień ją
+   (zmienia się we wszystkich warunkach); **Dodaj ograniczenie ▾ → Zakaz gry u siebie** (np. Lech
+   w kolejkach 4–6). Ikona **pobierz** w górnym pasku zapisuje dane jako poprawne wejście dla
+   `./solve`; ikona **wczytaj** wczytuje ten plik z powrotem (dane identyczne) i od razu przelicza.
 10. **Asystent (opcjonalnie, wymaga klucza API ze środkami).** **Asystent** → „Dodaj Lech – Legia
     w 7. kolejce u Lecha i przelicz”: asystent dodaje wybór, przelicza i podświetla zmianę.
     Przykład z listy „Dodaj Legia – Lech w 5. kolejce u Legii” w `base_01` tworzy sprzeczność

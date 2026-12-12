@@ -302,25 +302,95 @@ function validate(d) {
 }
 
 // ============================================================ panel „Życzenia i ograniczenia”
-function renderExampleSelect() {
-  const sel = $('#example-select');
-  const groups = new Map();
+// ============================================================ wybór ligi (własna lista zamiast natywnego <select>)
+const picker = { open: false, query: '', active: 0, items: [] };
+
+/* Pozycje listy: szablon nowej ligi i testy jawne pogrupowane według warunku. */
+function pickerOptions() {
+  const opts = [{ value: '__new8', name: 'Nowa liga', group: 'Szablon', desc: '8 drużyn · 1 runda · bez warunków', status: null, search: 'nowa liga szablon' }];
   for (const e of state.examples) {
-    if (!groups.has(e.condition)) groups.set(e.condition, []);
-    groups.get(e.condition).push(e);
+    const st = e.expected_status === 'FEASIBLE' ? 'ok' : e.expected_status === 'INFEASIBLE_PROVEN' ? 'bad' : null;
+    const desc = `${e.teams ?? '?'} drużyn · ${e.legs === 2 ? '2 rundy' : '1 runda'}${st ? ` · ${st === 'ok' ? 'z rozwiązaniem' : 'bez rozwiązania'}` : ''}`;
+    const group = CONDITION_NAMES[e.condition] || e.condition;
+    opts.push({ value: e.name, name: e.name, group, desc, status: st, title: e.description || '', search: `${e.name} ${group} ${desc} ${e.description || ''}` });
   }
-  let html = '<option value="">— wybierz przykład —</option>';
-  html += '<optgroup label="Szablon"><option value="__new8">Nowa liga 8 drużyn (bez warunków)</option></optgroup>';
-  for (const [cond, list] of groups) {
-    html += `<optgroup label="${esc(CONDITION_NAMES[cond] || cond)}">`;
-    for (const e of list) {
-      const exp = e.expected_status === 'FEASIBLE' ? 'z rozwiązaniem' : e.expected_status === 'INFEASIBLE_PROVEN' ? 'bez rozwiązania' : '';
-      html += `<option value="${esc(e.name)}">${esc(e.name)} · ${e.teams ?? '?'} drużyn, ${e.legs === 2 ? '2 rundy' : '1 runda'}${exp ? ` · ${exp}` : ''}</option>`;
-    }
-    html += '</optgroup>';
-  }
-  sel.innerHTML = html;
-  sel.value = state.examples.some((e) => e.name === state.name) ? state.name : '';
+  return opts;
+}
+
+function pickerCurrent() {
+  if (state.name === 'nowa_liga') return '__new8';
+  return state.examples.some((e) => e.name === state.name) ? state.name : '';
+}
+
+function renderExampleSelect() {
+  const cur = pickerCurrent();
+  const opt = pickerOptions().find((o) => o.value === cur);
+  const d = state.data;
+  let label = 'Wybierz ligę';
+  let sub = '';
+  if (opt) { label = opt.name; sub = opt.desc; } else if (d && state.name) {
+    label = state.name;
+    sub = `${teamsOf(d).length} drużyn · ${legsOf(d) === 2 ? '2 rundy' : '1 runda'} · własne dane`;
+  } else if (!state.examples.length) label = 'Wczytywanie listy…';
+  $('#picker-label').textContent = label;
+  $('#picker-sub').textContent = sub;
+  const dot = $('#picker-dot');
+  dot.className = `pk-dot${opt?.status ? ` ${opt.status}` : ''}`;
+  dot.hidden = !opt?.status;
+  $('#picker-btn').title = opt?.title || 'Wybierz ligę (test jawny z pakietu)';
+  if (picker.open) renderPickerList();
+}
+
+function renderPickerList() {
+  const q = norm(picker.query.trim());
+  const cur = pickerCurrent();
+  picker.items = pickerOptions().filter((o) => !q || norm(o.search).includes(q));
+  if (picker.active >= picker.items.length) picker.active = Math.max(0, picker.items.length - 1);
+  let html = '';
+  let group = null;
+  picker.items.forEach((o, i) => {
+    if (o.group !== group) { group = o.group; html += `<div class="pk-group" role="presentation">${esc(group)}</div>`; }
+    html += `<div class="pk-item${i === picker.active ? ' active' : ''}${o.value === cur ? ' current' : ''}" role="option" id="pk-${i}"
+      data-pk-index="${i}" aria-selected="${o.value === cur}"${o.title ? ` title="${esc(o.title)}"` : ''}>
+      <span class="pk-dot${o.status ? ` ${o.status}` : ''}"${o.status ? '' : ' hidden'}></span>
+      <strong>${esc(o.name)}</strong><span class="pk-desc">${esc(o.desc)}</span>
+      ${o.value === cur ? icon('i-check', 'ico pk-check') : ''}</div>`;
+  });
+  $('#picker-list').innerHTML = html || '<div class="pk-empty">Brak testów pasujących do wyszukiwania.</div>';
+  $('#picker-search').setAttribute('aria-activedescendant', picker.items.length ? `pk-${picker.active}` : '');
+}
+
+function pickerScrollActive() {
+  $(`#pk-${picker.active}`)?.scrollIntoView({ block: 'nearest' });
+}
+
+function openPicker() {
+  picker.open = true;
+  picker.query = '';
+  $('#picker-search').value = '';
+  const cur = pickerCurrent();
+  renderPickerList();
+  picker.active = Math.max(0, picker.items.findIndex((o) => o.value === cur));
+  renderPickerList();
+  $('#picker-pop').hidden = false;
+  $('#picker-btn').setAttribute('aria-expanded', 'true');
+  $('#picker-search').focus();
+  pickerScrollActive();
+}
+
+function closePicker(focusButton = false) {
+  picker.open = false;
+  $('#picker-pop').hidden = true;
+  $('#picker-btn').setAttribute('aria-expanded', 'false');
+  if (focusButton) $('#picker-btn').focus();
+}
+
+/* Wybór z listy: jak dawniej – wczytanie przykładu i automatyczne przeliczenie. */
+async function pickExample(index) {
+  const o = picker.items[index];
+  if (!o) return;
+  closePicker(true);
+  if (await loadExample(o.value)) solve();
 }
 
 /* Opis wybranej ligi trafia do podpowiedzi „?” przy wyborze ligi (bez tekstu w widoku). */
@@ -329,7 +399,8 @@ function renderSource() {
   const d = state.data;
   const info = d ? `${leagueLine(d, true)}.` : '';
   $('#example-tip').dataset.tip = [state.description, info, base].filter(Boolean).join(' ');
-  $('#example-select').title = state.name ? `Liga: ${state.name}` : 'Wybierz ligę';
+  renderExampleSelect();
+  renderLeague();
 }
 
 /* Jedna szara linijka: drużyny, rundy, kolejki i (gdy jest terminarz) mecze. */
@@ -417,29 +488,6 @@ function renderTvList() {
 }
 
 
-/* „Inne ograniczenia”: warunki spoza list (zakazy, nakazy, grupy, odstępy) i parametry ligi. */
-function renderOtherConditions() {
-  const d = state.data;
-  const items = [];
-  for (const field of OTHER_FIELDS) listOf(d, field).forEach((it) => items.push({ field, it }));
-  const params = [];
-  if (d) {
-    params.push(`Seria najwyżej ${maxStreak(d)} ${plural(maxStreak(d), 'mecz', 'mecze', 'meczów')} z rzędu u siebie albo na wyjeździe${Number.isInteger(d.max_streak) ? '' : ' (domyślnie)'}`);
-    if (Number.isInteger(d.max_breaks_per_team)) params.push(`Najwyżej ${d.max_breaks_per_team} ${plural(d.max_breaks_per_team, 'przerwa', 'przerwy', 'przerw')} na drużynę`);
-    if (d.allow_byes) params.push('Pauzy dozwolone (nieparzysta liczba drużyn)');
-    if (d.mode === 'in_season') params.push(`Zmiana w trakcie sezonu: rozegrane kolejki 1–${playedRounds(d)}`);
-    if (Array.isArray(d.scored) && d.scored.length) params.push(`Oceniane warunki: ${d.scored.join(', ')}`);
-  }
-  $('#other-count').textContent = items.length ? String(items.length) : '';
-  const block = $('#other-block');
-  if (items.some(({ it }) => state.conflictIds.has(it?.id))) block.open = true;
-  $('#other-list').innerHTML = items.map(({ field, it }) => `
-    <li data-id="${esc(it?.id)}"${state.conflictIds.has(it?.id) ? ' class="in-conflict"' : ''}>
-      <span class="id-badge">${esc(it?.id)}</span>
-      <span class="txt"><span class="kind">${esc(KIND[field].label)}</span>${esc(describeCondition(field, it))}</span>
-      <button class="icon-btn" data-action="del-cond" data-id="${esc(it?.id)}" title="Usuń ${esc(it?.id)}" aria-label="Usuń ${esc(it?.id)}">${icon('i-trash')}</button>
-    </li>`).join('') + params.map((t) => `<li class="param">${icon('i-info')}<span class="txt">${esc(t)}</span></li>`).join('');
-}
 
 function renderConditions() {
   state.validation = validate(state.data);
@@ -452,11 +500,12 @@ function renderConditions() {
 /* Stan przycisku „Przelicz terminarz”: błędy danych blokują, zmienione dane go wyróżniają. */
 function refreshIssues() {
   const v = state.validation || validate(state.data);
+  const errors = v.errors + (state.otherErrors || 0);
   const summary = $('#validation-summary');
-  summary.textContent = state.data && v.errors
-    ? `Popraw ${v.errors} ${plural(v.errors, 'błąd', 'błędy', 'błędów')} (pozycje z czerwonym znakiem).` : '';
+  summary.textContent = state.data && errors
+    ? `Popraw ${errors} ${plural(errors, 'błąd', 'błędy', 'błędów')} (pozycje z czerwonym znakiem).` : '';
   const btn = $('#solve-btn');
-  btn.disabled = state.busy || !state.data || v.errors > 0;
+  btn.disabled = state.busy || !state.data || errors > 0;
   btn.classList.toggle('attention', !!state.result && state.stale && !state.busy);
   return v;
 }
@@ -670,8 +719,9 @@ async function solve(opts = {}) {
   if (state.busy) { state.pendingSolve = true; return; }
   if (!state.data) { toast('Najpierw wybierz przykład albo wczytaj plik.', true); return; }
   const v = validate(state.data);
-  if (v.errors) {
-    toast(`Popraw ${v.errors} ${plural(v.errors, 'błąd', 'błędy', 'błędów')} w danych (pozycje z czerwonym znakiem).`, true);
+  const nErr = v.errors + validateOther(state.data).errors.length;
+  if (nErr) {
+    toast(`Popraw ${nErr} ${plural(nErr, 'błąd', 'błędy', 'błędów')} w danych (pozycje z czerwonym znakiem).`, true);
     $('#data-pane .has-error')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     return;
   }
@@ -1777,7 +1827,7 @@ async function loadExamples() {
 async function loadExample(name) {
   if (name === '__new8') {
     setData(clone(NEW_LEAGUE_TEMPLATE), 'nowa_liga', 'Nowa liga 8 drużyn bez warunków – dodaj wybory telewizji i pary bezpieczeństwa.');
-    $('#example-select').value = '__new8';
+    renderExampleSelect();
     return true;
   }
   const meta = state.examples.find((e) => e.name === name);
@@ -1788,7 +1838,7 @@ async function loadExample(name) {
     let desc = meta?.description || '';
     if (meta?.expected_status) desc += ` Według pakietu: ${meta.expected_status === 'FEASIBLE' ? 'terminarz istnieje' : 'terminarza nie ma (sprzeczność)'}.`;
     if (!setData(data, name, desc.trim())) return false;
-    $('#example-select').value = name;
+    renderExampleSelect();
     return true;
   } catch (e) {
     toast(`Nie udało się wczytać przykładu ${name}: ${e.message}`, true);
@@ -1807,7 +1857,7 @@ function loadFile(file) {
       return;
     }
     if (!setData(data, file.name.replace(/\.json$/i, ''), `Dane z pliku ${file.name}.`)) return;
-    $('#example-select').value = '';
+    renderExampleSelect();
     toast(`Wczytano plik ${file.name}.`);
     solve();
   };
@@ -1836,33 +1886,23 @@ function exportData() {
   toast('Pobrano dane ligi (JSON) – gotowe wejście dla solvera.');
 }
 
-// ============================================================ edytor danych ligi
-const SCORED_CODES = [
-  ['K1', 'dwie rundy, wiosna lustrem jesieni'], ['K3', 'najmniej przerw w dużej lidze'], ['K4', 'liga nieparzysta z pauzami'],
-  ['K5', 'najmniejsza liczba przerw'], ['K6', 'bez przerw na początku i końcu sezonu'], ['K7', 'limit przerw jednej drużyny'],
-  ['K8', 'równowaga dom–wyjazd w połowach rundy'], ['K13', 'zakaz gry u siebie'], ['K14', 'nakaz gry u siebie'],
-  ['K15', 'mecz zakazany'], ['K16', 'mecze rozdzielone'], ['K17', 'grupy bezpieczeństwa'], ['K18', 'inna długość serii'],
-  ['K19', 'wskazanie sprzeczności'], ['K20', 'sprzeczność nieredukowalna'], ['K23', 'zmiana w trakcie sezonu'],
-  ['L1', '16 drużyn, 1 runda'], ['L2', '16 drużyn, 2 rundy'], ['L4', 'bezpieczeństwo w kilku miastach'], ['L5', 'najmniej przerw w lidze 16 drużyn'],
-];
+// ============================================================ panel: liga i inne ograniczenia (edycja w miejscu)
 const CLUB_NAMES = ['Legia', 'Lech', 'Rakow', 'Jagiellonia', 'Pogon', 'Gornik', 'Wisla', 'Cracovia', 'Slask', 'Zaglebie',
   'Piast', 'Widzew', 'LKS', 'Korona', 'Radomiak', 'Stal', 'Motor', 'Puszcza', 'Ruch', 'Polonia', 'Arka', 'Lechia',
   'Termalica', 'Miedz', 'Odra', 'Znicz', 'Chrobry', 'Stomil', 'Resovia', 'Warta'];
-const ED_SECTIONS = [
-  { field: 'tv_picks', title: 'Wybory telewizji', prefix: 'TV', kind: 'tv', icon: 'i-tv' },
-  { field: 'security_pairs', title: 'Pary bezpieczeństwa', prefix: 'B', kind: 'pair', icon: 'i-shield' },
-  { field: 'security_groups', title: 'Grupy bezpieczeństwa', prefix: 'G', kind: 'group', icon: 'i-group' },
-  { field: 'home_forbidden', title: 'Zakazy gry u siebie', prefix: 'Z', kind: 'teamRounds', icon: 'i-ban' },
-  { field: 'home_required', title: 'Nakazy gry u siebie', prefix: 'N', kind: 'teamRounds', icon: 'i-home' },
-  { field: 'forbidden_match', title: 'Mecze zakazane', prefix: 'M', kind: 'pairRounds', icon: 'i-ban' },
-  { field: 'separated_matches', title: 'Mecze rozdzielone', prefix: 'R', kind: 'separated', icon: 'i-split' },
+const OTHER_TYPES = [
+  { field: 'security_groups', label: 'Grupa bezpieczeństwa', prefix: 'G', kind: 'group' },
+  { field: 'home_forbidden', label: 'Zakaz gry u siebie', prefix: 'Z', kind: 'teamRounds' },
+  { field: 'home_required', label: 'Nakaz gry u siebie', prefix: 'N', kind: 'teamRounds' },
+  { field: 'forbidden_match', label: 'Mecz zakazany', prefix: 'M', kind: 'pairRounds' },
+  { field: 'separated_matches', label: 'Mecze rozdzielone', prefix: 'R', kind: 'separated' },
 ];
-const ed = { draft: null, name: '', original: '' };
+const OTHER_TYPE = Object.fromEntries(OTHER_TYPES.map((t) => [t.field, t]));
+const league = { open: false, editingTeam: null };
+let condForm = null;  // {field, index|null, item, tried}
 
 function edNewItem(kind, id) {
   switch (kind) {
-    case 'tv': return { id, round: 1, teams: ['', ''] };
-    case 'pair': return { id, teams: ['', ''] };
     case 'group': return { id, teams: [], max_home: 1 };
     case 'teamRounds': return { id, team: '', rounds: [] };
     case 'pairRounds': return { id, teams: ['', ''], rounds: [] };
@@ -1870,312 +1910,144 @@ function edNewItem(kind, id) {
   }
 }
 
-/* Walidacja jak w parserze solvera (błędy) plus ostrzeżenia o warunkach, które najpewniej dadzą sprzeczność. */
-function validateDraft(d) {
+/* Kolejki jako zakresy: [4, 5, 6, 9] -> „4–6, 9”. */
+function roundsRange(rs) {
+  const a = [...new Set((rs || []).filter(Number.isInteger))].sort((x, y) => x - y);
+  const out = [];
+  for (let i = 0; i < a.length;) {
+    let j = i;
+    while (j + 1 < a.length && a[j + 1] === a[j] + 1) j += 1;
+    out.push(j > i ? `${a[i]}–${a[j]}` : String(a[i]));
+    i = j + 1;
+  }
+  return out.join(', ');
+}
+const inRounds = (rs) => `${(rs || []).length === 1 ? 'w kolejce' : 'w kolejkach'} ${roundsRange(rs) || '?'}`;
+
+/* Ograniczenie jako zdanie po polsku. */
+function condSentence(field, it) {
+  const t = Array.isArray(it.teams) ? it.teams : [];
+  const q = (x) => x || '?';
+  switch (field) {
+    case 'security_groups': return `Z drużyn ${t.join(', ') || '?'} najwyżej ${it.max_home ?? '?'} u siebie w kolejce`;
+    case 'home_forbidden': return `${q(it.team)} nie gra u siebie ${inRounds(it.rounds)}`;
+    case 'home_required': return `${q(it.team)} gra u siebie ${inRounds(it.rounds)}`;
+    case 'forbidden_match': return `Mecz ${q(t[0])} – ${q(t[1])} nie może się odbyć ${inRounds(it.rounds)}`;
+    case 'separated_matches': {
+      const [m1 = [], m2 = []] = Array.isArray(it.matches) ? it.matches : [];
+      return `${q(m1[0])} – ${q(m1[1])} i ${q(m2[0])} – ${q(m2[1])} co najmniej ${it.min_gap ?? '?'} ${plural(it.min_gap, 'kolejkę', 'kolejki', 'kolejek')} od siebie`;
+    }
+    default: return describeCondition(field, it);
+  }
+}
+
+/* Walidacja ograniczeń spoza list TV i par (jak w parserze solvera) z ostrzeżeniami przy pozycjach. */
+function validateOther(d) {
   const errors = [];
   const warnings = [];
-  const E = (sec, msg, fix) => errors.push({ sec, msg, fix });
-  const W = (sec, msg) => warnings.push({ sec, msg });
-  const teams = Array.isArray(d.teams) ? d.teams : [];
-  const n = teams.length;
-  if (n < 2) E('liga', 'Liga musi mieć co najmniej 2 drużyny.');
-  if (teams.some((t) => typeof t !== 'string' || !t.trim())) E('liga', 'Każda drużyna musi mieć nazwę.');
-  const dupTeams = teams.filter((t, i) => teams.indexOf(t) !== i);
-  if (dupTeams.length) E('liga', `Nazwy drużyn powtarzają się: ${[...new Set(dupTeams)].join(', ')}.`);
-  if (d.legs !== undefined && d.legs !== 1 && d.legs !== 2) E('liga', 'Liczba rund musi wynosić 1 albo 2.');
-  if (n % 2 === 1 && !d.allow_byes) E('liga', `H1: nieparzysta liczba drużyn (${n}) bez pauz – włącz pauzy albo dodaj lub usuń drużynę.`, 'byes');
-  if (d.max_streak !== undefined && !(Number.isInteger(d.max_streak) && d.max_streak >= 1)) E('liga', 'Najdłuższa seria musi być liczbą całkowitą co najmniej 1.');
-  if (d.max_breaks_per_team !== undefined && !(Number.isInteger(d.max_breaks_per_team) && d.max_breaks_per_team >= 0)) E('liga', 'Limit przerw na drużynę musi być liczbą całkowitą nieujemną.');
-
+  const E = (msg, id) => errors.push({ msg, id });
+  const W = (msg, id) => warnings.push({ msg, id });
   const R = numRounds(d);
-  const known = new Set(teams);
-  const fields = [...CONDITION_FIELDS];
-  const seen = new Map();
-  for (const f of fields) {
-    for (const it of listOf(d, f)) {
-      const id = it?.id;
-      if (typeof id !== 'string' || !id.trim()) E(f, `${KIND[f].label}: każda pozycja musi mieć identyfikator.`);
-      else if (RULE_CODES.has(id)) E(f, `Identyfikator „${id}” jest zarezerwowany dla reguł (H1–H6, MIRROR).`);
-      else if (seen.has(id)) E(f, `Identyfikator „${id}” powtarza się.`);
-      else seen.set(id, f);
-    }
-  }
-  const teamOk = (sec, id, t) => {
-    if (!t) { E(sec, `${id}: wybierz drużynę.`); return false; }
-    if (!known.has(t)) { E(sec, `${id}: nieznana drużyna „${t}”.`); return false; }
-    return true;
-  };
-  const pairOk = (sec, id, p) => {
+  const known = new Set(teamsOf(d));
+  const ids = new Map();
+  for (const { item } of allConditions(d)) if (item?.id) ids.set(item.id, (ids.get(item.id) || 0) + 1);
+  const teamOk = (id, t) => (!t ? (E(`${id}: wybierz drużynę.`, id), false) : !known.has(t) ? (E(`${id}: nieznana drużyna „${t}”.`, id), false) : true);
+  const pairOk = (id, p) => {
     const [a, b] = Array.isArray(p) ? p : [];
-    if (!a || !b) { E(sec, `${id}: wybierz obie drużyny.`); return false; }
-    if (a === b) { E(sec, `${id}: wybierz dwie różne drużyny.`); return false; }
-    return teamOk(sec, id, a) && teamOk(sec, id, b);
+    if (!a || !b) { E(`${id}: wybierz obie drużyny.`, id); return false; }
+    if (a === b) { E(`${id}: wybierz dwie różne drużyny.`, id); return false; }
+    return teamOk(id, a) && teamOk(id, b);
   };
-  const roundOk = (sec, id, r) => {
-    if (Number.isInteger(r) && r >= 1 && r <= R) return true;
-    E(sec, `${id}: kolejka ${r ?? '?'} poza zakresem 1–${R}.`);
-    return false;
+  const roundsOk = (id, rs) => {
+    if (!Array.isArray(rs) || !rs.length) { E(`${id}: zaznacz co najmniej jedną kolejkę.`, id); return; }
+    for (const r of rs) if (!(Number.isInteger(r) && r >= 1 && r <= R)) E(`${id}: kolejka ${r} poza zakresem 1–${R}.`, id);
   };
-  const roundsOk = (sec, id, rs) => {
-    if (!Array.isArray(rs) || !rs.length) { E(sec, `${id}: zaznacz co najmniej jedną kolejkę.`); return; }
-    rs.forEach((r) => roundOk(sec, id, r));
-  };
-  for (const f of TV_FIELDS) {
+  for (const f of OTHER_FIELDS) {
     for (const it of listOf(d, f)) {
-      const ok = pairOk(f, it.id, it.teams);
-      roundOk(f, it.id, it.round);
-      if (ok && it.home && !it.teams.includes(it.home)) E(f, `${it.id}: gospodarz musi być jedną z drużyn meczu.`);
+      if (!it || typeof it !== 'object') continue;
+      if (!it.id) E('Każde ograniczenie musi mieć identyfikator.');
+      else if (ids.get(it.id) > 1) E(`Identyfikator „${it.id}” powtarza się.`, it.id);
+      if (f === 'security_groups') {
+        const ts = Array.isArray(it.teams) ? it.teams : [];
+        if (ts.length < 2) E(`${it.id}: grupa musi mieć co najmniej 2 drużyny.`, it.id);
+        ts.forEach((t) => teamOk(it.id, t));
+        if (!(Number.isInteger(it.max_home) && it.max_home >= 0)) E(`${it.id}: limit gospodarzy musi być liczbą nieujemną.`, it.id);
+        else if (legsOf(d) === 2 && it.max_home < Math.ceil(ts.length / 2)) W(`Przy dwóch rundach limit poniżej ${Math.ceil(ts.length / 2)} daje test bez rozwiązania (lustro odwraca gospodarzy).`, it.id);
+      } else if (f === 'home_forbidden' || f === 'home_required') {
+        teamOk(it.id, it.team);
+        roundsOk(it.id, it.rounds);
+      } else if (f === 'forbidden_match') {
+        pairOk(it.id, it.teams);
+        roundsOk(it.id, it.rounds);
+      } else {
+        const ms = Array.isArray(it.matches) ? it.matches : [];
+        pairOk(it.id, ms[0]);
+        pairOk(it.id, ms[1]);
+        if (!(Number.isInteger(it.min_gap) && it.min_gap >= 1)) E(`${it.id}: odstęp musi być liczbą co najmniej 1.`, it.id);
+        else if (it.min_gap >= R) W(`Odstęp ${it.min_gap} przy ${R} kolejkach jest niewykonalny.`, it.id);
+      }
     }
-  }
-  const pairCount = new Map();
-  for (const it of listOf(d, 'security_pairs')) {
-    if (pairOk('security_pairs', it.id, it.teams)) for (const t of it.teams) pairCount.set(t, (pairCount.get(t) || 0) + 1);
-  }
-  for (const [t, c] of pairCount) {
-    if (c > 1) W('security_pairs', `${t} jest w ${c} parach bezpieczeństwa${legsOf(d) === 2 ? ' – przy dwóch rundach to test bez rozwiązania (użyj grupy bezpieczeństwa)' : ''}.`);
-  }
-  for (const it of listOf(d, 'security_groups')) {
-    const ts = Array.isArray(it.teams) ? it.teams : [];
-    if (ts.length < 2) E('security_groups', `${it.id}: grupa musi mieć co najmniej 2 drużyny.`);
-    ts.forEach((t) => teamOk('security_groups', it.id, t));
-    if (!(Number.isInteger(it.max_home) && it.max_home >= 0)) E('security_groups', `${it.id}: limit gospodarzy musi być liczbą całkowitą nieujemną.`);
-    else if (legsOf(d) === 2 && it.max_home < Math.ceil(ts.length / 2)) W('security_groups', `${it.id}: przy dwóch rundach limit poniżej ${Math.ceil(ts.length / 2)} daje test bez rozwiązania (lustro odwraca gospodarzy).`);
-    else if (ts.length && it.max_home >= ts.length) W('security_groups', `${it.id}: limit ${it.max_home} niczego nie ogranicza.`);
-  }
-  for (const f of ['home_forbidden', 'home_required']) {
-    for (const it of listOf(d, f)) { teamOk(f, it.id, it.team); roundsOk(f, it.id, it.rounds); }
-  }
-  for (const it of listOf(d, 'forbidden_match')) { pairOk('forbidden_match', it.id, it.teams); roundsOk('forbidden_match', it.id, it.rounds); }
-  for (const it of listOf(d, 'separated_matches')) {
-    const ms = Array.isArray(it.matches) ? it.matches : [];
-    pairOk('separated_matches', it.id, ms[0]);
-    pairOk('separated_matches', it.id, ms[1]);
-    if (!(Number.isInteger(it.min_gap) && it.min_gap >= 1)) E('separated_matches', `${it.id}: odstęp musi być liczbą całkowitą co najmniej 1.`);
-    else if (it.min_gap >= R) W('separated_matches', `${it.id}: odstęp ${it.min_gap} przy ${R} kolejkach jest niewykonalny.`);
-  }
-  if (d.mode === 'in_season') {
-    const prev = listOf(d, 'previous_schedule');
-    if (!prev.length) W('sezon', 'Brak poprzedniego terminarza – tryb zmiany w sezonie nie zadziała. Użyj ostatniego wyniku.');
-    if (!Number.isInteger(d.played_rounds) || d.played_rounds < 0 || d.played_rounds >= R) E('sezon', `Rozegrane kolejki muszą być liczbą od 0 do ${R - 1}.`);
-    const bad = prev.filter((m) => !known.has(m?.home) || !known.has(m?.away) || !(Number.isInteger(m?.round) && m.round >= 1 && m.round <= R));
-    if (bad.length) E('sezon', `Poprzedni terminarz ma ${bad.length} ${plural(bad.length, 'mecz', 'mecze', 'meczów')} z nieznaną drużyną albo kolejką poza zakresem – użyj ponownie ostatniego wyniku.`);
-  }
-  // Ostrzeżenia z list wyborów telewizji (drużyna dwa razy w kolejce, para dwa razy w jednej rundzie).
-  const v = validate(d);
-  for (const [key, list] of Object.entries(v.issues)) {
-    for (const x of list) if (x.level === 'warn') W(key.split(':')[0], x.msg);
   }
   return { errors, warnings };
 }
 
-function openEditor() {
-  ed.draft = clone(state.data || NEW_LEAGUE_TEMPLATE);
-  ed.name = state.name || 'liga';
-  ed.original = JSON.stringify(ed.draft);
-  $('#export-box').open = false;
-  renderEditor();
-  $('#editor-dialog').showModal();
-  $('#ed-form').scrollTop = 0;
-}
-
-function closeEditor(force = false) {
-  if (!force && JSON.stringify(ed.draft) !== ed.original && !window.confirm('Zamknąć edytor bez zastosowania zmian?')) return;
-  $('#editor-dialog').close();
-}
-
-const edTeamSelect = (k, value, teams, placeholder = '— drużyna —') => `<select data-k="${k}" data-type="str">
-  <option value="">${placeholder}</option>${teams.map((t) => `<option value="${esc(t)}"${t === value ? ' selected' : ''}>${esc(t)}</option>`).join('')}
-  ${value && !teams.includes(value) ? `<option value="${esc(value)}" selected>${esc(value)} (nieznana)</option>` : ''}</select>`;
-
-function edRoundChips(k, selected, R, disabledUpTo = 0) {
-  const sel = new Set(Array.isArray(selected) ? selected : []);
-  let html = '<div class="ed-chips">';
-  for (let r = 1; r <= R; r += 1) {
-    html += `<label class="round-chip${r <= disabledUpTo ? ' off' : ''}"><input type="checkbox" data-k="${k}" data-type="toggle-int" value="${r}"${sel.has(r) ? ' checked' : ''}><span>${r}</span></label>`;
-  }
-  for (const r of sel) if (!(r >= 1 && r <= R)) html += `<label class="round-chip bad"><input type="checkbox" data-k="${k}" data-type="toggle-int" value="${esc(r)}" checked><span>${esc(r)}</span></label>`;
-  return `${html}</div>`;
-}
-
-function edItemHtml(sec, it, i) {
-  const d = ed.draft;
+// ---------------------------------------------------------- liga: drużyny, rundy, seria
+function renderLeague() {
+  const d = state.data;
+  const line = $('#league-line');
+  if (!d) { line.textContent = 'Wybierz ligę'; $('#league-pop').hidden = true; return; }
+  const n = teamsOf(d).length;
+  const parts = [`${n} ${plural(n, 'drużyna', 'drużyny', 'drużyn')}`, legsOf(d) === 2 ? '2 rundy' : '1 runda', `seria ≤ ${maxStreak(d)}`];
+  if (Number.isInteger(d.max_breaks_per_team)) parts.push(`przerwy drużyny ≤ ${d.max_breaks_per_team}`);
+  if (d.mode === 'in_season') parts.push(`rozegrane 1–${playedRounds(d)}`);
+  line.textContent = parts.join(' · ');
+  $('#league-edit-btn').setAttribute('aria-expanded', String(league.open));
+  $('#league-edit-btn').classList.toggle('active', league.open);
+  const pop = $('#league-pop');
+  pop.hidden = !league.open;
+  if (!league.open) return;
   const teams = teamsOf(d);
-  const R = numRounds(d);
-  const k = (p) => `${sec.field}.${i}.${p}`;
-  const fld = (label, html, cls = '') => `<label class="ed-fld ${cls}"><span>${label}</span>${html}</label>`;
-  let body = '';
-  if (sec.kind === 'tv') {
-    const [a = '', b = ''] = it.teams || [];
-    body = fld('Kolejka', `<select data-k="${k('round')}" data-type="int">${roundOptions(R, it.round)}</select>`, 'narrow')
-      + fld('Drużyna A', edTeamSelect(k('teams.0'), a, teams)) + fld('Drużyna B', edTeamSelect(k('teams.1'), b, teams))
-      + fld('Gospodarz', `<select data-k="${k('home')}" data-type="opt">${homeOptions(a, b, it.home)}</select>`);
-  } else if (sec.kind === 'pair') {
-    const [a = '', b = ''] = it.teams || [];
-    body = fld('Drużyna A', edTeamSelect(k('teams.0'), a, teams)) + fld('Drużyna B', edTeamSelect(k('teams.1'), b, teams));
-  } else if (sec.kind === 'group') {
-    const sel = new Set(it.teams || []);
-    body = fld('Najwyżej gospodarzy w kolejce', `<input type="number" min="0" data-k="${k('max_home')}" data-type="int" value="${esc(it.max_home ?? '')}">`, 'narrow')
-      + `<div class="ed-fld wide"><span>Drużyny grupy</span><div class="ed-chips">${teams.map((t) => `<label class="team-chip"><input type="checkbox" data-k="${k('teams')}" data-type="toggle-str" value="${esc(t)}"${sel.has(t) ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div></div>`;
-  } else if (sec.kind === 'teamRounds') {
-    body = fld('Drużyna', edTeamSelect(k('team'), it.team || '', teams)) + `<div class="ed-fld wide"><span>Kolejki</span>${edRoundChips(k('rounds'), it.rounds, R)}</div>`;
-  } else if (sec.kind === 'pairRounds') {
-    const [a = '', b = ''] = it.teams || [];
-    body = fld('Drużyna A', edTeamSelect(k('teams.0'), a, teams)) + fld('Drużyna B', edTeamSelect(k('teams.1'), b, teams))
-      + `<div class="ed-fld wide"><span>Kolejki, w których mecz jest zakazany</span>${edRoundChips(k('rounds'), it.rounds, R)}</div>`;
-  } else {
-    const [m1 = [], m2 = []] = it.matches || [];
-    body = fld('Mecz 1: drużyna A', edTeamSelect(k('matches.0.0'), m1[0] || '', teams)) + fld('drużyna B', edTeamSelect(k('matches.0.1'), m1[1] || '', teams))
-      + fld('Mecz 2: drużyna A', edTeamSelect(k('matches.1.0'), m2[0] || '', teams)) + fld('drużyna B', edTeamSelect(k('matches.1.1'), m2[1] || '', teams))
-      + fld('Odstęp co najmniej (kolejek)', `<input type="number" min="1" data-k="${k('min_gap')}" data-type="int" value="${esc(it.min_gap ?? '')}">`, 'narrow');
-  }
-  return `<div class="ed-item" data-sec="${sec.field}">
-    <label class="ed-fld id"><span>Id</span><input type="text" class="ed-id" data-k="${k('id')}" data-type="id" value="${esc(it.id ?? '')}"></label>
-    <div class="ed-fields">${body}</div>
-    <button class="icon-btn" data-action="ed-del" data-field="${sec.field}" data-index="${i}" title="Usuń ${esc(it.id)}" aria-label="Usuń ${esc(it.id)}">${icon('i-trash')}</button>
-  </div>`;
-}
-
-function edSectionHtml(sec, issuesBySec) {
-  const items = listOf(ed.draft, sec.field);
-  const errs = (issuesBySec[sec.field] || 0);
-  return `<section class="ed-sec" id="ed-sec-${sec.field}">
-    <div class="ed-sec-head"><h3><span class="kind-ico">${icon(sec.icon)}</span>${sec.title}<span class="count">${items.length || ''}</span>
-      ${errs ? `<span class="ed-err-badge">${errs}</span>` : ''}</h3>
-      <button class="btn btn-small btn-secondary" data-action="ed-add" data-field="${sec.field}">${icon('i-plus')}Dodaj</button></div>
-    ${items.length ? items.map((it, i) => edItemHtml(sec, it && typeof it === 'object' ? it : {}, i)).join('') : '<p class="list-empty">Brak pozycji.</p>'}
-  </section>`;
-}
-
-function renderEditor() {
-  const d = ed.draft;
-  const teams = teamsOf(d);
-  const n = teams.length;
-  const R = numRounds(d);
-  const v = validateDraft(d);
-  const issuesBySec = {};
-  for (const x of v.errors) issuesBySec[x.sec] = (issuesBySec[x.sec] || 0) + 1;
-  $('#ed-title').textContent = ed.name || 'liga';
-  const focusKey = document.activeElement?.closest('#ed-form') ? document.activeElement.dataset.k || document.activeElement.id : null;
-  const scored = new Set(Array.isArray(d.scored) ? d.scored : []);
-  const extraScored = [...scored].filter((c) => !SCORED_CODES.some(([code]) => code === c));
-  const inSeason = d.mode === 'in_season';
-  const resOk = state.result?.status === 'FEASIBLE' && state.resultData && JSON.stringify(teamsOf(state.resultData).slice().sort()) === JSON.stringify(teams.slice().sort());
-
-  let html = `<section class="ed-sec" id="ed-sec-liga">
-    <div class="ed-sec-head"><h3><span class="kind-ico">${icon('i-group')}</span>Liga<span class="count">${n} ${plural(n, 'drużyna', 'drużyny', 'drużyn')} · ${R} kolejek</span>
-      ${issuesBySec.liga ? `<span class="ed-err-badge">${issuesBySec.liga}</span>` : ''}</h3></div>
-    <div class="ed-league">
-      <div class="ed-teams-box">
-        <div class="ed-sub">Drużyny</div>
-        <ol class="ed-teams">${teams.map((t, i) => `<li>
-          <span class="ed-num">${i + 1}</span>
-          <input type="text" value="${esc(t)}" data-team-index="${i}" id="ed-team-${i}" aria-label="Nazwa drużyny ${i + 1}">
-          <button class="icon-btn" data-action="ed-team-up" data-index="${i}" title="W górę"${i === 0 ? ' disabled' : ''}>${icon('i-up')}</button>
-          <button class="icon-btn" data-action="ed-team-down" data-index="${i}" title="W dół"${i === n - 1 ? ' disabled' : ''}>${icon('i-down')}</button>
-          <button class="icon-btn" data-action="ed-team-del" data-index="${i}" title="Usuń drużynę">${icon('i-trash')}</button></li>`).join('')}</ol>
-        <div class="ed-add-team"><input type="text" id="ed-new-team" placeholder="Nazwa nowej drużyny"><button class="btn btn-small btn-secondary" data-action="ed-team-add">${icon('i-plus')}Dodaj</button></div>
+  const streak = maxStreak(d);
+  const chips = teams.map((t, i) => (league.editingTeam === i
+    ? `<span class="team-tag editing"><input type="text" id="lg-team-edit" value="${esc(t)}" aria-label="Nowa nazwa drużyny ${esc(t)}"></span>`
+    : `<span class="team-tag"><button class="tag-name" data-action="lg-team-rename" data-index="${i}" title="Kliknij, aby zmienić nazwę">${esc(t)}</button><button class="tag-x" data-action="lg-team-del" data-index="${i}" title="Usuń drużynę ${esc(t)}" aria-label="Usuń drużynę ${esc(t)}">${icon('i-x')}</button></span>`)).join('');
+  pop.innerHTML = `
+    <div class="team-tags">${chips}<span class="team-add"><input type="text" id="lg-new-team" placeholder="+ Dodaj drużynę (Enter)" aria-label="Dodaj drużynę"></span></div>
+    <div class="league-opts">
+      <div class="seg" role="radiogroup" aria-label="Liczba rund">
+        <label><input type="radio" name="lg-legs" value="1"${legsOf(d) === 1 ? ' checked' : ''}><span>1 runda</span></label>
+        <label><input type="radio" name="lg-legs" value="2"${legsOf(d) === 2 ? ' checked' : ''}><span>2 rundy</span></label>
       </div>
-      <div class="ed-params">
-        <div class="ed-fld"><span>Liczba rund</span><div class="seg">
-          <label><input type="radio" name="ed-legs" data-k="legs" data-type="int" value="1"${legsOf(d) === 1 ? ' checked' : ''}><span>1 runda</span></label>
-          <label><input type="radio" name="ed-legs" data-k="legs" data-type="int" value="2"${legsOf(d) === 2 ? ' checked' : ''}><span>2 rundy (lustro)</span></label></div></div>
-        <label class="setting"><span class="setting-label">Pauzy (nieparzysta liczba drużyn) ${tip('allow_byes: przy nieparzystej liczbie drużyn w każdej kolejce jedna drużyna pauzuje.')}</span>
-          <span class="switch"><input type="checkbox" data-k="allow_byes" data-type="bool"${d.allow_byes ? ' checked' : ''}><span class="switch-track"></span></span></label>
-        <label class="ed-fld"><span>Najdłuższa seria (domyślnie 3)</span><input type="number" min="1" placeholder="3" data-k="max_streak" data-type="optint" value="${esc(d.max_streak ?? '')}"></label>
-        <label class="ed-fld"><span>Limit przerw na drużynę (opcjonalnie)</span><input type="number" min="0" placeholder="brak" data-k="max_breaks_per_team" data-type="optint" value="${esc(d.max_breaks_per_team ?? '')}"></label>
+      <div class="stepper" title="Najwięcej meczów z rzędu u siebie albo na wyjeździe">
+        <span>Seria</span>
+        <button data-action="lg-streak" data-delta="-1" aria-label="Krótsza seria"${streak <= 1 ? ' disabled' : ''}>−</button>
+        <strong>${streak}</strong>
+        <button data-action="lg-streak" data-delta="1" aria-label="Dłuższa seria"${streak >= 10 ? ' disabled' : ''}>+</button>
       </div>
     </div>
-    <div class="ed-sub">Oceniane warunki <span class="muted">(pole scored)</span></div>
-    <div class="ed-scored">${SCORED_CODES.map(([c, t]) => `<label class="scored-chip"><input type="checkbox" data-k="scored" data-type="toggle-str" value="${c}"${scored.has(c) ? ' checked' : ''}><span><strong>${c}</strong> ${esc(t)}</span></label>`).join('')}
-      ${extraScored.map((c) => `<label class="scored-chip"><input type="checkbox" data-k="scored" data-type="toggle-str" value="${esc(c)}" checked><span><strong>${esc(c)}</strong></span></label>`).join('')}</div>
-  </section>`;
-  html += ED_SECTIONS.map((sec) => edSectionHtml(sec, issuesBySec)).join('');
-  const ntv = { field: 'new_tv_picks', title: 'Nowe wybory telewizji w trakcie sezonu', prefix: 'NTV', kind: 'tv', icon: 'i-tv' };
-  html += `<section class="ed-sec" id="ed-sec-sezon">
-    <div class="ed-sec-head"><h3><span class="kind-ico">${icon('i-season')}</span>Zmiana w trakcie sezonu ${issuesBySec.sezon ? `<span class="ed-err-badge">${issuesBySec.sezon}</span>` : ''}</h3>
-      <label class="setting inline"><span class="setting-label">Tryb zmiany w sezonie</span><span class="switch"><input type="checkbox" data-action-change="ed-season" ${inSeason ? 'checked' : ''}><span class="switch-track"></span></span></label></div>
-    ${inSeason ? `<div class="ed-season">
-      <div class="ed-fld"><span>Poprzedni terminarz</span><div class="ed-prev">
-        <strong>${listOf(d, 'previous_schedule').length ? `${listOf(d, 'previous_schedule').length} meczów` : 'brak'}</strong>
-        <button class="btn btn-small btn-secondary" data-action="ed-prev-use"${resOk ? '' : ' disabled title="Brak ułożonego terminarza dla tych drużyn"'}>${icon('i-calendar')}Użyj ostatniego wyniku jako poprzedniego terminarza</button>
-        ${listOf(d, 'previous_schedule').length ? `<button class="btn btn-small btn-ghost" data-action="ed-prev-clear">Wyczyść</button>` : ''}</div></div>
-      <label class="ed-fld narrow"><span>Rozegrane kolejki</span><select data-k="played_rounds" data-type="int">${Array.from({ length: Math.max(1, R) }, (_, r) => `<option value="${r}"${d.played_rounds === r ? ' selected' : ''}>${r === 0 ? '0 (żadna)' : `1–${r}`}</option>`).join('')}</select></label>
-    </div>${edSectionHtml(ntv, issuesBySec).replace('class="ed-sec"', 'class="ed-sec nested"')}` : '<p class="list-empty">Wyłączony. Włącz, aby zablokować rozegrane kolejki i dodać nowe wybory telewizji.</p>'}
-  </section>`;
-  $('#ed-form').innerHTML = html;
-  if (focusKey) {
-    const el = $(`#ed-form [data-k="${CSS.escape(focusKey)}"]`) || document.getElementById(focusKey);
-    el?.focus({ preventScroll: true });
-  }
-  renderEditorSide(v);
-}
-
-function renderEditorSide(v = validateDraft(ed.draft)) {
-  const secTitle = (s) => s === 'liga' ? 'Liga' : s === 'sezon' ? 'Sezon' : (KIND[s]?.label || s);
-  const item = (x, level) => `<li class="${level}"><button class="link-btn" data-action="ed-goto" data-sec="${esc(x.sec)}">${esc(secTitle(x.sec))}</button>
-    <span>${esc(x.msg)}</span>${x.fix === 'byes' ? '<button class="btn btn-small btn-secondary" data-action="ed-fix-byes">Włącz pauzy</button>' : ''}</li>`;
-  let html;
-  if (!v.errors.length && !v.warnings.length) html = `<div class="ed-ok">${icon('i-check')}Dane poprawne</div>`;
-  else {
-    html = `<div class="ed-sum ${v.errors.length ? 'bad' : 'warn'}">${icon(v.errors.length ? 'i-alert' : 'i-info')}
-      ${v.errors.length ? `${v.errors.length} ${plural(v.errors.length, 'błąd', 'błędy', 'błędów')}` : ''}${v.errors.length && v.warnings.length ? ' · ' : ''}${v.warnings.length ? `${v.warnings.length} ${plural(v.warnings.length, 'ostrzeżenie', 'ostrzeżenia', 'ostrzeżeń')}` : ''}</div>
-      <ul class="ed-issues">${v.errors.map((x) => item(x, 'error')).join('')}${v.warnings.map((x) => item(x, 'warn')).join('')}</ul>`;
-  }
-  $('#ed-status').innerHTML = html;
-  $('#ed-json').textContent = prettyJson(exportableData(ed.draft));
-  const apply = $('[data-action="ed-apply"]');
-  apply.disabled = v.errors.length > 0;
-  apply.title = v.errors.length ? 'Najpierw popraw błędy w danych' : '';
-}
-
-/* Ustawienie pola szkicu według ścieżki z atrybutu data-k, np. "tv_picks.2.teams.0". */
-function edSet(el) {
-  const path = el.dataset.k.split('.');
-  const type = el.dataset.type;
-  let obj = ed.draft;
-  for (const p of path.slice(0, -1)) {
-    const key = /^\d+$/.test(p) ? Number(p) : p;
-    if (obj[key] === undefined || obj[key] === null) obj[key] = [];
-    obj = obj[key];
-  }
-  const last = /^\d+$/.test(path[path.length - 1]) ? Number(path[path.length - 1]) : path[path.length - 1];
-  const v = el.value;
-  if (type === 'int') obj[last] = v === '' ? undefined : parseInt(v, 10);
-  else if (type === 'optint') { if (v === '') delete obj[last]; else obj[last] = parseInt(v, 10); }
-  else if (type === 'bool') { if (el.checked) obj[last] = true; else delete obj[last]; }
-  else if (type === 'opt') { if (v) obj[last] = v; else delete obj[last]; }
-  else if (type === 'id') obj[last] = v.trim();
-  else if (type === 'toggle-int' || type === 'toggle-str') {
-    const val = type === 'toggle-int' ? Number(v) : v;
-    const arr = Array.isArray(obj[last]) ? obj[last].filter((x) => x !== val) : [];
-    if (el.checked) arr.push(val);
-    if (type === 'toggle-int') arr.sort((a, b) => a - b);
-    obj[last] = arr;
-  } else obj[last] = v;
-  // Zmiana drużyn meczu TV: gospodarz musi zostać jedną z nich.
-  if (path[0] === 'tv_picks' || path[0] === 'new_tv_picks') {
-    const it = ed.draft[path[0]][Number(path[1])];
-    if (it?.home && Array.isArray(it.teams) && !it.teams.includes(it.home)) delete it.home;
+    ${n % 2 ? '<p class="league-note">Nieparzysta liczba drużyn – w każdej kolejce jedna drużyna pauzuje.</p>' : ''}
+    <p class="league-note">Zmiana nazwy drużyny zmienia ją we wszystkich warunkach.</p>`;
+  if (league.editingTeam !== null) {
+    const inp = $('#lg-team-edit');
+    inp?.focus();
+    inp?.select();
   }
 }
 
-function edTeamRefs(d, team) {
-  const refs = [];
-  for (const { field, item } of allConditions(d)) {
-    const ts = [...(Array.isArray(item?.teams) ? item.teams : []), item?.team, item?.home,
-      ...(Array.isArray(item?.matches) ? item.matches.flat() : [])];
-    if (ts.includes(team)) refs.push({ field, item });
-  }
-  return refs;
+function toggleLeague(open = !league.open) {
+  league.open = open;
+  league.editingTeam = null;
+  renderLeague();
+  if (open) $('#lg-new-team')?.focus({ preventScroll: true });
 }
 
-function edRenameTeam(i, name) {
-  const d = ed.draft;
+/* Zmiana nazwy drużyny aktualizuje wszystkie warunki z jej udziałem. */
+function renameTeam(d, i, name) {
   const old = d.teams[i];
-  const nw = name.trim();
-  if (nw === old) return;
-  if (!nw) { toast('Nazwa drużyny nie może być pusta.', true); renderEditor(); return; }
-  if (d.teams.includes(nw)) { toast(`Drużyna „${nw}” już jest w lidze.`, true); renderEditor(); return; }
+  const nw = String(name || '').trim();
+  if (nw === old) return false;
+  if (!nw) { toast('Nazwa drużyny nie może być pusta.', true); return false; }
+  if (d.teams.includes(nw)) { toast(`Drużyna „${nw}” już jest w lidze.`, true); return false; }
   const swap = (t) => (t === old ? nw : t);
   d.teams[i] = nw;
   for (const { item } of allConditions(d)) {
@@ -2191,127 +2063,194 @@ function edRenameTeam(i, name) {
   for (const key of ['previous_standings', 'team_cities', 'latest_kickoff']) {
     if (d[key] && typeof d[key] === 'object' && old in d[key]) { d[key][nw] = d[key][old]; delete d[key][old]; }
   }
-  renderEditor();
-  toast(`Zmieniono nazwę: ${old} → ${nw} (także we wszystkich warunkach).`);
+  toast(`Zmieniono nazwę: ${old} → ${nw} (także w warunkach).`);
+  return true;
 }
 
-function edDeleteTeam(i) {
-  const d = ed.draft;
+function commitTeamEdit(save) {
+  const i = league.editingTeam;
+  if (i === null) return;
+  const value = $('#lg-team-edit')?.value;
+  league.editingTeam = null;
+  if (save && renameTeam(state.data, i, value)) afterStructuralChange();
+  else renderLeague();
+}
+
+function teamRefs(d, team) {
+  return allConditions(d).filter(({ item }) => [...(Array.isArray(item?.teams) ? item.teams : []), item?.team, item?.home,
+    ...(Array.isArray(item?.matches) ? item.matches.flat() : [])].includes(team));
+}
+
+function deleteTeam(i) {
+  const d = state.data;
   const team = d.teams[i];
-  const refs = edTeamRefs(d, team);
-  const prev = listOf(d, 'previous_schedule').filter((m) => m.home === team || m.away === team).length;
-  const msg = refs.length || prev
-    ? `Usunąć drużynę ${team}? Zostaną też usunięte warunki z jej udziałem (${refs.length}: ${refs.map((r) => r.item.id).join(', ') || '—'})${prev ? ` i ${prev} meczów poprzedniego terminarza` : ''}.`
-    : `Usunąć drużynę ${team}?`;
-  if (!window.confirm(msg)) return;
+  const refs = teamRefs(d, team);
+  if (refs.length && !window.confirm(`Usunąć drużynę ${team} i ${refs.length} ${plural(refs.length, 'warunek', 'warunki', 'warunków')} z jej udziałem (${refs.map((r) => r.item.id).join(', ')})?`)) return;
   d.teams.splice(i, 1);
   for (const field of CONDITION_FIELDS) {
     if (!Array.isArray(d[field])) continue;
     d[field] = d[field].filter((it) => {
-      if (field === 'security_groups') {
-        it.teams = (it.teams || []).filter((t) => t !== team);
+      if (field === 'security_groups' && Array.isArray(it.teams) && it.teams.includes(team)) {
+        it.teams = it.teams.filter((t) => t !== team);
         return it.teams.length >= 2;
       }
-      return !edTeamRefs({ [field]: [it] }, team).length;
+      return !teamRefs({ [field]: [it] }, team).length;
     });
   }
   if (Array.isArray(d.previous_schedule)) d.previous_schedule = d.previous_schedule.filter((m) => m.home !== team && m.away !== team);
-  renderEditor();
-  if (teamsOf(d).length % 2 === 1 && !d.allow_byes) toast('Nieparzysta liczba drużyn: włącz pauzy albo dodaj drużynę.', true);
+  if (d.teams.length % 2) d.allow_byes = true;  // nieparzysta liczba drużyn: pauzy automatycznie
+  afterStructuralChange();
+  toast(`Usunięto drużynę ${team}${refs.length ? ` i ${refs.length} ${plural(refs.length, 'warunek', 'warunki', 'warunków')}` : ''}.`);
 }
 
-function edAddTeam() {
-  const input = $('#ed-new-team');
-  const d = ed.draft;
+function addTeam() {
+  const d = state.data;
+  const input = $('#lg-new-team');
   let name = input.value.trim();
   if (!name) name = CLUB_NAMES.find((c) => !d.teams.includes(c)) || `Druzyna ${d.teams.length + 1}`;
   if (d.teams.includes(name)) { toast(`Drużyna „${name}” już jest w lidze.`, true); return; }
   d.teams.push(name);
-  renderEditor();
-  $('#ed-new-team')?.focus();
+  if (d.teams.length % 2) d.allow_byes = true;
+  afterStructuralChange();
+  $('#lg-new-team')?.focus();
 }
 
-function edToggleSeason(on) {
-  const d = ed.draft;
-  if (on) {
-    d.mode = 'in_season';
-    if (!Number.isInteger(d.played_rounds)) d.played_rounds = 0;
-    if (!Array.isArray(d.previous_schedule)) d.previous_schedule = [];
-    if (!Array.isArray(d.new_tv_picks)) d.new_tv_picks = [];
-    if (!d.previous_schedule.length && state.result?.status === 'FEASIBLE') edUsePrevious(true);
+function setLegs(n) {
+  if (legsOf(state.data) === n) return;
+  state.data.legs = n;
+  afterStructuralChange();
+}
+
+function stepStreak(delta) {
+  const d = state.data;
+  const value = Math.max(1, Math.min(10, maxStreak(d) + delta));
+  if (value === 3 && d.max_streak === undefined) return;
+  d.max_streak = value;
+  afterStructuralChange();
+}
+
+// ---------------------------------------------------------- inne ograniczenia: lista zdań i małe okno edycji
+function renderOtherConditions() {
+  const d = state.data;
+  const v = d ? validateOther(d) : { errors: [], warnings: [] };
+  state.otherErrors = v.errors.length;
+  const errIds = new Set(v.errors.map((x) => x.id).filter(Boolean));
+  const warnBy = new Map();
+  for (const w of v.warnings) warnBy.set(w.id, [...(warnBy.get(w.id) || []), w.msg]);
+  const items = [];
+  for (const field of OTHER_FIELDS) listOf(d, field).forEach((it, index) => items.push({ field, index, it: it && typeof it === 'object' ? it : {} }));
+  $('#other-count').textContent = items.length ? String(items.length) : '';
+  $('#other-list').innerHTML = !d ? '' : items.length ? items.map(({ field, index, it }) => {
+    const k = KIND[field];
+    const err = errIds.has(it.id);
+    const warns = warnBy.get(it.id);
+    const cls = ['cond-row', state.conflictIds.has(it.id) && 'in-conflict', err && 'has-error'].filter(Boolean).join(' ');
+    return `<li class="${cls}" data-id="${esc(it.id)}">
+      <button class="cond-main" data-action="other-edit" data-field="${field}" data-index="${index}" title="${esc(k.label)} ${esc(it.id)} – kliknij, aby zmienić">
+        <span class="kind-ico ${k.cls}">${icon(k.icon)}</span><span class="cond-sent">${esc(condSentence(field, it))}</span>
+        ${err ? `<span class="wish-flag error" title="${esc(v.errors.filter((x) => x.id === it.id).map((x) => x.msg).join(' '))}">${icon('i-alert')}</span>`
+          : warns ? `<span class="wish-flag warn" title="${esc(warns.join(' '))}">${icon('i-alert')}</span>` : ''}
+      </button>
+      <button class="icon-btn" data-action="del-cond" data-id="${esc(it.id)}" title="Usuń ${esc(it.id)}" aria-label="Usuń ${esc(it.id)}">${icon('i-trash')}</button>
+    </li>`;
+  }).join('') : '<li class="list-empty">Brak innych ograniczeń.</li>';
+  $('#other-add-list').innerHTML = OTHER_TYPES.map((t) => `<button class="menu-item" role="menuitem" data-action="other-new" data-field="${t.field}">
+    ${icon(KIND[t.field].icon)}<span><strong>${t.label}</strong></span></button>`).join('');
+}
+
+function openCondForm(field, index = null) {
+  if (!state.data) { toast('Najpierw wybierz ligę.', true); return; }
+  const t = OTHER_TYPE[field];
+  const item = index !== null ? clone(listOf(state.data, field)[index]) : edNewItem(t.kind, nextId(state.data, t.prefix));
+  condForm = { field, index, item, tried: false };
+  $('#other-add-menu').open = false;
+  renderCondForm();
+  $('#cond-dialog').showModal();
+}
+
+function condTrial() {
+  const c = condForm;
+  const d = clone(state.data);
+  if (!Array.isArray(d[c.field])) d[c.field] = [];
+  if (c.index !== null) d[c.field][c.index] = c.item; else d[c.field].push(c.item);
+  return d;
+}
+
+function renderCondForm() {
+  const c = condForm;
+  const t = OTHER_TYPE[c.field];
+  const it = c.item;
+  const teams = teamsOf(state.data);
+  const R = numRounds(state.data);
+  const sel = (path, value) => `<select data-cf="${path}">${teamOptions(teams, value)}</select>`;
+  const fld = (label, html, cls = '') => `<label class="field ${cls}"><span class="field-label">${label}</span>${html}</label>`;
+  const chips = (path, selected, options) => `<div class="ed-chips">${options.map((o) => `<label class="${typeof o === 'number' ? 'round-chip' : 'team-chip'}">
+    <input type="checkbox" data-cf="${path}" value="${esc(o)}"${(selected || []).includes(o) ? ' checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div>`;
+  const rounds = Array.from({ length: R }, (_, i) => i + 1);
+  let body;
+  if (t.kind === 'group') {
+    body = `${fld('Drużyny grupy', chips('teams', it.teams, teams))}
+      <div class="form-grid two" style="margin-top:12px">${fld('Najwyżej gospodarzy w kolejce', `<input type="number" min="0" data-cf="max_home" data-num="1" value="${esc(it.max_home ?? '')}">`)}</div>`;
+  } else if (t.kind === 'teamRounds') {
+    body = `<div class="form-grid two">${fld('Drużyna', sel('team', it.team))}</div>
+      ${fld(c.field === 'home_forbidden' ? 'Nie gra u siebie w kolejkach' : 'Gra u siebie w kolejkach', chips('rounds', it.rounds, rounds), 'spaced')}`;
+  } else if (t.kind === 'pairRounds') {
+    body = `<div class="form-grid two">${fld('Drużyna A', sel('teams.0', it.teams?.[0]))}${fld('Drużyna B', sel('teams.1', it.teams?.[1]))}</div>
+      ${fld('Mecz zakazany w kolejkach', chips('rounds', it.rounds, rounds), 'spaced')}`;
   } else {
-    const moved = listOf(d, 'new_tv_picks');
-    if (moved.length) { d.tv_picks = [...listOf(d, 'tv_picks'), ...moved]; toast(`Przeniesiono ${moved.length} nowe wybory do wyborów telewizji.`); }
-    for (const k of ['mode', 'played_rounds', 'previous_schedule', 'new_tv_picks']) delete d[k];
+    const [m1 = [], m2 = []] = it.matches || [];
+    body = `<div class="form-grid two">${fld('Mecz 1: drużyna A', sel('matches.0.0', m1[0]))}${fld('drużyna B', sel('matches.0.1', m1[1]))}
+      ${fld('Mecz 2: drużyna A', sel('matches.1.0', m2[0]))}${fld('drużyna B', sel('matches.1.1', m2[1]))}
+      ${fld('Odstęp co najmniej (kolejek)', `<input type="number" min="1" data-cf="min_gap" data-num="1" value="${esc(it.min_gap ?? '')}">`)}</div>`;
   }
-  renderEditor();
+  const v = validateOther(condTrial());
+  const errs = v.errors.filter((x) => x.id === it.id).map((x) => x.msg).filter((m) => c.tried || !/wybierz|zaznacz|co najmniej 2/.test(m));
+  const warns = v.warnings.filter((x) => x.id === it.id).map((x) => x.msg);
+  $('#cond-kicker').textContent = t.label;
+  $('#cond-title').textContent = c.index !== null ? `Zmień ${it.id}` : 'Nowe ograniczenie';
+  $('#cond-body').innerHTML = `${body}${errs.length || warns.length ? `<div class="form-issues">${errs.map((m) => `<div class="issue error">${icon('i-alert')}<span>${esc(m)}</span></div>`).join('')}
+    ${warns.map((m) => `<div class="issue warn">${icon('i-alert')}<span>${esc(m)}</span></div>`).join('')}</div>` : ''}`;
+  $('#cond-foot').innerHTML = `${c.index !== null ? `<button class="btn btn-ghost danger" data-action="cond-remove">${icon('i-trash')}Usuń</button>` : ''}
+    <span class="grow"></span>
+    <button class="btn btn-ghost" data-action="dialog-close">Anuluj</button>
+    <button class="btn btn-primary" data-action="cond-save">${icon(c.index !== null ? 'i-check' : 'i-plus')}${c.index !== null ? 'Zapisz' : 'Dodaj'}</button>`;
 }
 
-function edUsePrevious(silent = false) {
-  if (state.result?.status !== 'FEASIBLE') return;
-  ed.draft.previous_schedule = state.result.matches.map((m) => ({ round: m.round, home: m.home, away: m.away }));
-  if (!silent) { renderEditor(); toast(`Poprzedni terminarz: ${ed.draft.previous_schedule.length} meczów z ostatniego wyniku.`); }
+function onCondChange(el) {
+  const c = condForm;
+  if (!c || !el.dataset.cf) return;
+  const path = el.dataset.cf.split('.');
+  let obj = c.item;
+  for (const p of path.slice(0, -1)) obj = obj[/^\d+$/.test(p) ? Number(p) : p];
+  const last = /^\d+$/.test(path[path.length - 1]) ? Number(path[path.length - 1]) : path[path.length - 1];
+  if (el.type === 'checkbox') {
+    const isRounds = path[0] === 'rounds';
+    const val = isRounds ? Number(el.value) : el.value;
+    const arr = (Array.isArray(obj[last]) ? obj[last] : []).filter((x) => x !== val);
+    if (el.checked) arr.push(val);
+    obj[last] = isRounds ? arr.sort((a, b) => a - b) : teamsOf(state.data).filter((t) => arr.includes(t));
+  } else if (el.dataset.num) {
+    if (el.value === '') delete obj[last]; else obj[last] = parseInt(el.value, 10);
+  } else obj[last] = el.value;
+  renderCondForm();
 }
 
-function edLoadFile(file) {
-  const reader = new FileReader();
-  reader.onload = () => {
-    let data;
-    try {
-      data = JSON.parse(String(reader.result).replace(/^﻿/, ''));
-    } catch (e) {
-      toast(`Plik „${file.name}” nie jest poprawnym JSON-em: ${e.message}`, true);
-      return;
-    }
-    if (!data || typeof data !== 'object' || Array.isArray(data)) { toast('Dane muszą być obiektem JSON.', true); return; }
-    ed.draft = data;
-    ed.name = file.name.replace(/\.json$/i, '');
-    renderEditor();
-    toast(`Wczytano ${file.name} do edytora.`);
-  };
-  reader.readAsText(file, 'utf-8');
+function saveCond() {
+  const c = condForm;
+  c.tried = true;
+  const d = condTrial();
+  if (validateOther(d).errors.some((x) => x.id === c.item.id)) { renderCondForm(); return; }
+  state.data = d;
+  $('#cond-dialog').close();
+  afterStructuralChange({ flashId: c.item.id });
+  toast(`${c.index !== null ? 'Zmieniono' : 'Dodano'} ${c.item.id}: ${condSentence(c.field, c.item)}.`);
 }
 
-function edApply() {
-  const v = validateDraft(ed.draft);
-  if (v.errors.length) { toast(`Popraw ${v.errors.length} ${plural(v.errors.length, 'błąd', 'błędy', 'błędów')} przed zastosowaniem.`, true); return; }
-  const clean = exportableData(ed.draft);
-  $('#editor-dialog').close();
-  if (state.data && leagueKey(state.data) === leagueKey(clean)) {
-    state.data = clean;
-    state.name = ed.name || state.name;
-    afterStructuralChange();
-  } else {
-    setData(clean, ed.name || 'liga', 'Dane z edytora danych.');
-    $('#example-select').value = state.examples.some((e) => e.name === state.name) ? state.name : '';
-  }
-  solve();
-}
-
-function renderWizard() {
-  const w = ed.wizard;
-  const n = Math.min(30, Math.max(2, w.n));
-  $('#wizard-body').innerHTML = `
-    <div class="form-grid two">
-      <label class="field"><span class="field-label">Liczba drużyn (2–30)</span><input type="number" id="wz-n" min="2" max="30" value="${n}"></label>
-      <div class="field"><span class="field-label">Liczba rund</span><div class="seg">
-        <label><input type="radio" name="wz-legs" value="1"${w.legs === 1 ? ' checked' : ''}><span>1 runda</span></label>
-        <label><input type="radio" name="wz-legs" value="2"${w.legs === 2 ? ' checked' : ''}><span>2 rundy</span></label></div></div>
-    </div>
-    <p class="form-lead" style="margin-top:14px">Drużyny: ${esc(CLUB_NAMES.slice(0, n).join(', '))}. ${n % 2 ? '<strong>Nieparzysta liczba drużyn – pauzy zostaną włączone.</strong>' : ''}
-      Nazwy można potem zmienić w edytorze.</p>`;
-}
-
-function createWizardLeague() {
-  const n = Math.min(30, Math.max(2, parseInt($('#wz-n').value, 10) || 8));
-  const legs = Number($('input[name="wz-legs"]:checked')?.value) === 2 ? 2 : 1;
-  const d = { schema_version: '1.0', teams: CLUB_NAMES.slice(0, n), legs, tv_picks: [], security_pairs: [] };
-  if (n % 2) d.allow_byes = true;
-  ed.draft = d;
-  ed.name = 'liga';
-  $('#wizard-dialog').close();
-  renderEditor();
-  toast(`Nowa liga: ${n} drużyn, ${legs === 2 ? '2 rundy' : '1 runda'}${n % 2 ? ', pauzy włączone' : ''}.`);
+// ---------------------------------------------------------- plik danych: wczytaj / pobierz
+function openFilePicker() {
+  const input = $('#file-input');
+  input.value = '';
+  input.click();
 }
 
 async function copyText(text) {
@@ -2559,10 +2498,50 @@ function runChatCommand(cmd) {
 
 // ============================================================ zdarzenia
 function bindEvents() {
-  // Zmiana przykładu: wczytaj i od razu przelicz (z limitem czasu z pola).
-  $('#example-select').addEventListener('change', async (e) => {
-    if (e.target.value && await loadExample(e.target.value)) solve();
+  // Wybór ligi: przycisk z listą (wyszukiwanie, grupy, klawiatura); wybór wczytuje przykład i przelicza.
+  $('#picker-btn').addEventListener('click', () => (picker.open ? closePicker() : openPicker()));
+  $('#picker-btn').addEventListener('keydown', (e) => {
+    if (['ArrowDown', 'ArrowUp'].includes(e.key) && !picker.open) { e.preventDefault(); openPicker(); }
   });
+  $('#picker-search').addEventListener('input', (e) => {
+    picker.query = e.target.value;
+    picker.active = 0;
+    renderPickerList();
+  });
+  $('#picker-search').addEventListener('keydown', (e) => {
+    const n = picker.items.length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!n) return;
+      picker.active = (picker.active + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+      renderPickerList();
+      pickerScrollActive();
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      picker.active = e.key === 'Home' ? 0 : Math.max(0, n - 1);
+      renderPickerList();
+      pickerScrollActive();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      pickExample(picker.active);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closePicker(true);
+    } else if (e.key === 'Tab') closePicker();
+  });
+  $('#picker-list').addEventListener('mousemove', (e) => {
+    const it = e.target.closest('[data-pk-index]');
+    if (it && Number(it.dataset.pkIndex) !== picker.active) {
+      picker.active = Number(it.dataset.pkIndex);
+      for (const el of $$('#picker-list .pk-item')) el.classList.toggle('active', el === it);
+    }
+  });
+  $('#picker-list').addEventListener('click', (e) => {
+    const it = e.target.closest('[data-pk-index]');
+    if (it) pickExample(Number(it.dataset.pkIndex));
+  });
+  document.addEventListener('mousedown', (e) => { if (picker.open && !$('#picker').contains(e.target)) closePicker(); });
   $('#file-input').addEventListener('change', (e) => {
     const f = e.target.files?.[0];
     if (f) loadFile(f);
@@ -2588,22 +2567,10 @@ function bindEvents() {
   document.addEventListener('change', (e) => {
     const t = e.target;
     if (!(t instanceof HTMLElement)) return;
-    if (t.closest('#ed-form')) {
-      if (t.dataset.teamIndex !== undefined) edRenameTeam(Number(t.dataset.teamIndex), t.value);
-      else if (t.dataset.actionChange === 'ed-season') edToggleSeason(t.checked);
-      else if (t.dataset.k) {
-        edSet(t);
-        // Pola tekstowe i liczbowe odświeżają tylko podgląd (bez przebudowy formularza i utraty fokusu).
-        if (t.tagName === 'INPUT' && (t.type === 'text' || t.type === 'number')) renderEditorSide(); else renderEditor();
-      }
-    } else if (t.id === 'ed-file') {
-      const f = t.files?.[0];
-      if (f) edLoadFile(f);
-      t.value = '';
-    } else if (t.closest('#wizard-dialog')) {
-      ed.wizard.n = parseInt($('#wz-n').value, 10) || 2;
-      ed.wizard.legs = Number($('input[name="wz-legs"]:checked')?.value) === 2 ? 2 : 1;
-      renderWizard();
+    if (t.closest('#cond-dialog')) {
+      onCondChange(t);
+    } else if (t.name === 'lg-legs') {
+      setLegs(Number(t.value));
     } else if (t.closest('#pick-dialog')) onPickChange(t);
     else if (t.id === 'pr-a' || t.id === 'pr-b') {
       state.pairForm[t.id === 'pr-a' ? 'a' : 'b'] = t.value;
@@ -2616,10 +2583,23 @@ function bindEvents() {
     dl.addEventListener('click', (e) => { if (e.target === dl) dl.close(); });
   }
   $('#pick-dialog').addEventListener('close', () => { state.pickForm = null; });
-  $('#editor-dialog').addEventListener('cancel', (e) => { e.preventDefault(); closeEditor(); });
-  $('#ed-form').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && e.target.id === 'ed-new-team') { e.preventDefault(); edAddTeam(); }
+  // Liga: zmiana nazwy drużyny w miejscu (Enter zapisuje, Esc anuluje), dodawanie drużyny Enterem.
+  $('#league-pop').addEventListener('keydown', (e) => {
+    if (e.target.id === 'lg-team-edit') {
+      if (e.key === 'Enter') { e.preventDefault(); commitTeamEdit(true); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); commitTeamEdit(false); }
+    } else if (e.target.id === 'lg-new-team' && e.key === 'Enter') { e.preventDefault(); addTeam(); }
   });
+  $('#league-pop').addEventListener('focusout', (e) => {
+    if (e.target.id === 'lg-team-edit' && league.editingTeam !== null) setTimeout(() => commitTeamEdit(true), 0);
+  });
+  document.addEventListener('mousedown', (e) => {
+    if (league.open && !$('#league-block').contains(e.target) && !e.target.closest('dialog')) toggleLeague(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && league.open && !document.querySelector('dialog[open]')) toggleLeague(false);
+  });
+  $('#cond-dialog').addEventListener('close', () => { condForm = null; });
   $('#pair-dialog').addEventListener('close', () => { state.pairForm = null; });
 
   document.addEventListener('click', (e) => {
@@ -2655,43 +2635,21 @@ function bindEvents() {
       }
       case 'json-open': openJson(); break;
       case 'chat-open': openChat(); break;
-      case 'ed-open': openEditor(); break;
-      case 'ed-cancel': closeEditor(); break;
-      case 'ed-apply': edApply(); break;
-      case 'ed-download':
-        download(`${slug(ed.name || 'liga')}.json`, `${prettyJson(exportableData(ed.draft))}\n`, 'application/json;charset=utf-8');
-        break;
-      case 'ed-copy': copyText(prettyJson(exportableData(ed.draft))); break;
-      case 'ed-new':
-        ed.wizard = { n: teamsOf(ed.draft).length || 8, legs: legsOf(ed.draft) };
-        renderWizard();
-        $('#wizard-dialog').showModal();
-        break;
-      case 'wizard-create': createWizardLeague(); break;
-      case 'ed-add': {
-        const sec = [...ED_SECTIONS, { field: 'new_tv_picks', prefix: 'NTV', kind: 'tv' }].find((x) => x.field === field);
-        if (!Array.isArray(ed.draft[field])) ed.draft[field] = [];
-        ed.draft[field].push(edNewItem(sec.kind, nextId(ed.draft, sec.prefix)));
-        renderEditor();
-        $(`#ed-sec-${field} .ed-item:last-of-type`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      case 'file-open': openFilePicker(); break;
+      case 'data-download': exportData(); break;
+      case 'league-edit': toggleLeague(); break;
+      case 'lg-team-rename': league.editingTeam = Number(btn.dataset.index); renderLeague(); break;
+      case 'lg-team-del': deleteTeam(Number(btn.dataset.index)); break;
+      case 'lg-streak': stepStreak(Number(btn.dataset.delta)); break;
+      case 'other-new': openCondForm(field); break;
+      case 'other-edit': openCondForm(field, Number(btn.dataset.index)); break;
+      case 'cond-save': saveCond(); break;
+      case 'cond-remove': {
+        const id = condForm?.item?.id;
+        $('#cond-dialog').close();
+        if (id) deleteCondition(id);
         break;
       }
-      case 'ed-del': ed.draft[field].splice(Number(btn.dataset.index), 1); renderEditor(); break;
-      case 'ed-team-add': edAddTeam(); break;
-      case 'ed-team-del': edDeleteTeam(Number(btn.dataset.index)); break;
-      case 'ed-team-up':
-      case 'ed-team-down': {
-        const i = Number(btn.dataset.index);
-        const j = action === 'ed-team-up' ? i - 1 : i + 1;
-        const t = ed.draft.teams;
-        [t[i], t[j]] = [t[j], t[i]];
-        renderEditor();
-        break;
-      }
-      case 'ed-fix-byes': ed.draft.allow_byes = true; renderEditor(); break;
-      case 'ed-prev-use': edUsePrevious(); break;
-      case 'ed-prev-clear': ed.draft.previous_schedule = []; renderEditor(); break;
-      case 'ed-goto': $(`#ed-sec-${btn.dataset.sec}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); break;
       case 'chat-close': closeChat(); break;
       case 'chat-clear':
         chat.messages = [];
@@ -2788,11 +2746,19 @@ function bindEvents() {
   $('#export-matrix').addEventListener('click', () => { closeMenu(); exportMatrix(); });
   $('#export-json').addEventListener('click', () => { closeMenu(); exportResultJson(); });
   $('#export-data').addEventListener('click', () => { closeMenu(); exportData(); });
-  document.addEventListener('click', (e) => { if (menu.open && !menu.contains(e.target)) closeMenu(); });
+  document.addEventListener('click', (e) => {
+    if (menu.open && !menu.contains(e.target)) closeMenu();
+    const addMenu = $('#other-add-menu');
+    if (addMenu.open && !addMenu.contains(e.target)) addMenu.open = false;
+  });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open) { closeMenu(); menu.querySelector('summary').focus(); } });
 }
 
 chatLoad();
 bindEvents();
+// Pływający przycisk asystenta tylko wtedy, gdy górny pasek (z przyciskiem „Asystent”) zniknął z widoku.
+if ('IntersectionObserver' in window) {
+  new IntersectionObserver(([e]) => document.body.classList.toggle('header-hidden', !e.isIntersecting)).observe($('.app-header'));
+}
 renderAll();
 loadExamples();
