@@ -6,6 +6,7 @@ Każdy test odtwarza błąd znaleziony w przeglądzie:
 - plik wyniku miał prawa 0600 (nieczytelny dla innego użytkownika niż ten z kontenera);
 - uszkodzone dane kończyły program wyjątkiem bez pliku wyniku.
 """
+
 import json
 import os
 import stat
@@ -14,7 +15,6 @@ import sys
 import time
 
 import pytest
-
 from conftest import ROOT, public
 
 from solver import engine
@@ -33,7 +33,7 @@ class MemoryWriter:
 def _incumbent(writer):
     inst = parse_instance({"teams": ["A", "B", "C", "D"], "legs": 1})
     inc = engine.Incumbent(inst, writer, ())
-    inc.quality = lambda matches: (0, -len(matches))   # krótsza lista = „lepszy” terminarz
+    inc.quality = lambda matches: (0, -len(matches))  # krótsza lista = „lepszy” terminarz
     return inc
 
 
@@ -43,7 +43,7 @@ def test_better_schedule_reaches_file_without_waiting_for_end_of_search():
     worse = [(1, "A", "B"), (1, "C", "D")]
     better = [(1, "A", "B")]
     assert inc.offer(worse)
-    assert inc.offer(better)            # tuż po poprzednim zapisie: zapis odroczony
+    assert inc.offer(better)  # tuż po poprzednim zapisie: zapis odroczony
     deadline = time.monotonic() + 3.0
     while len(w.results) < 2 and time.monotonic() < deadline:
         time.sleep(0.02)
@@ -72,7 +72,7 @@ def test_failed_write_does_not_stop_search_and_is_retried():
 
     w = Flaky()
     inc = _incumbent(w)
-    assert inc.offer([(1, "A", "B")])    # zapis nieudany, bez wyjątku
+    assert inc.offer([(1, "A", "B")])  # zapis nieudany, bez wyjątku
     w.fail = False
     inc.flush()
     assert len(w.results) == 1
@@ -104,7 +104,7 @@ def test_soft_phase_without_schedule_falls_back_to_hard_conditions():
 
 @pytest.mark.skipif(os.name != "posix", reason="prawa pliku POSIX")
 def test_result_file_is_readable_by_other_users(tmp_path):
-    out = tmp_path / "new_dir" / "result.json"      # katalog wyniku tworzony w razie potrzeby
+    out = tmp_path / "new_dir" / "result.json"  # katalog wyniku tworzony w razie potrzeby
     Writer(str(out)).write({"status": "UNKNOWN"})
     assert stat.S_IMODE(out.stat().st_mode) & 0o044 == 0o044
     assert json.loads(out.read_text(encoding="utf-8")) == {"status": "UNKNOWN"}
@@ -125,16 +125,24 @@ def test_result_written_when_directory_does_not_allow_new_files(tmp_path):
         d.chmod(0o755)
 
 
-@pytest.mark.parametrize("raw", [
-    {"teams": ["A", "B", "C", "D"], "tv_picks": [{"id": "T", "round": 1, "teams": [["A"], "B"]}]},
-    {"teams": ["A", "B", "C", "D"], "home_forbidden": [{"id": "Z", "team": {"x": 1}, "rounds": [1]}]},
-    [1, 2, 3],
-])
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"teams": ["A", "B", "C", "D"], "tv_picks": [{"id": "T", "round": 1, "teams": [["A"], "B"]}]},
+        {"teams": ["A", "B", "C", "D"], "home_forbidden": [{"id": "Z", "team": {"x": 1}, "rounds": [1]}]},
+        [1, 2, 3],
+    ],
+)
 def test_malformed_input_gives_invalid_input_not_a_crash(raw, tmp_path):
     inp, out = tmp_path / "in.json", tmp_path / "out.json"
     inp.write_text(json.dumps(raw), encoding="utf-8")
-    proc = subprocess.run([sys.executable, "-m", "solver", "--input", str(inp), "--output", str(out)],
-                          cwd=ROOT, capture_output=True, text=True, timeout=60)
+    proc = subprocess.run(
+        [sys.executable, "-m", "solver", "--input", str(inp), "--output", str(out)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
     assert proc.returncode == 0
     assert json.loads(out.read_text(encoding="utf-8"))["status"] == "INVALID_INPUT"
 
@@ -142,6 +150,11 @@ def test_malformed_input_gives_invalid_input_not_a_crash(raw, tmp_path):
 def test_truncated_input_file_gives_invalid_input(tmp_path):
     inp, out = tmp_path / "in.json", tmp_path / "out.json"
     inp.write_text('{"teams": ["A", "B"', encoding="utf-8")
-    subprocess.run([sys.executable, "-m", "solver", "--input", str(inp), "--output", str(out)],
-                   cwd=ROOT, capture_output=True, text=True, timeout=60)
+    subprocess.run(
+        [sys.executable, "-m", "solver", "--input", str(inp), "--output", str(out)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
     assert json.loads(out.read_text(encoding="utf-8"))["status"] == "INVALID_INPUT"

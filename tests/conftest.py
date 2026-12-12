@@ -1,4 +1,5 @@
 """Wspólne narzędzia testów. Uruchomienie wszystkich testów: python -m pytest -q"""
+
 import json
 import sys
 from pathlib import Path
@@ -32,5 +33,7 @@ def public(name: str) -> tuple[dict, dict]:
     """Dane i odpowiedź jury testu jawnego, np. public('K13_02')."""
     kind = name.rsplit("_", 1)[0]
     d = PUBLIC / kind
-    return (json.loads((d / f"{name}.input.json").read_text(encoding="utf-8")),
-            json.loads((d / f"{name}.expected.json").read_text(encoding="utf-8")))
+    return (
+        json.loads((d / f"{name}.input.json").read_text(encoding="utf-8")),
+        json.loads((d / f"{name}.expected.json").read_text(encoding="utf-8")),
+    )

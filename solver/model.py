@@ -12,6 +12,7 @@ Na tym budujemy pomocnicze zmienne dla całego sezonu (r < R):
 Reguły (H2–H6 i warunki z katalogu) są funkcjami w `rules.py`; model tylko udostępnia
 wygodne wyrażenia i opcjonalne literały-założenia do wyjaśniania sprzeczności.
 """
+
 from __future__ import annotations
 
 from ortools.sat.python import cp_model
@@ -31,13 +32,19 @@ class LeagueModel:
         self.guards: dict[str, cp_model.IntVar] = {}  # id warunku -> literał-założenie
         n, L = self.n, self.L
 
-        self.x = {(i, j, r): self.m.NewBoolVar(f"x{i}_{j}_{r}")
-                  for i in range(n) for j in range(n) if i != j for r in range(L)}
+        self.x = {
+            (i, j, r): self.m.NewBoolVar(f"x{i}_{j}_{r}")
+            for i in range(n)
+            for j in range(n)
+            if i != j
+            for r in range(L)
+        }
         # Liga nieparzysta: pauza to „mecz” z drużyną-widmem o indeksie D = n.
         # bye[i, r] = 1, gdy drużyna i pauzuje w kolejce jesiennej r.
         self.D = n if inst.has_byes else None
-        self.bye = {(i, r): self.m.NewBoolVar(f"bye{i}_{r}")
-                    for i in range(n) for r in range(L)} if inst.has_byes else {}
+        self.bye = (
+            {(i, r): self.m.NewBoolVar(f"bye{i}_{r}") for i in range(n) for r in range(L)} if inst.has_byes else {}
+        )
 
         # Czy drużyna gra w kolejce (przy pauzach może nie grać) i czy gra u siebie.
         # Przy lustrze wiosna nie ma własnych zmiennych: home(r+L) = gra(r) - home(r).
@@ -56,7 +63,7 @@ class LeagueModel:
                 self.home[i, r] = h
         self._brk = None
 
-    # ---------------------------------------------------------------- wyrażenia
+    # Wyrażenia
     def leg_round(self, r: int) -> tuple[int, bool]:
         """Kolejka sezonu r (0-based) -> (kolejka jesienna, czy gospodarze zamienieni)."""
         return (r - self.L, True) if r >= self.L else (r, False)
@@ -97,7 +104,7 @@ class LeagueModel:
     def total_breaks(self):
         return sum(self.brk[i, r] for i in range(self.n) for r in range(1, self.R))
 
-    # ---------------------------------------------------------------- warunki z id
+    # Warunki z id
     def guard(self, cid: str):
         """Literał warunku `cid` (albo None, gdy model nie wyjaśnia sprzeczności)."""
         if not self.guarded:
@@ -113,7 +120,7 @@ class LeagueModel:
             c.OnlyEnforceIf(lit)
         return c
 
-    # ---------------------------------------------------------------- odczyt
+    # Odczyt
     def schedule(self, value) -> list[tuple[int, str, str]]:
         """Terminarz (kolejka 1-based, gospodarz, gość) z wartości zmiennych."""
         teams = self.inst.teams

@@ -18,6 +18,7 @@ Bezpieczeństwo wyniku (karta: fałszywa sprzeczność kosztuje punkty):
   próbujemy spełnić, ale jeśli przez nie model jest sprzeczny, liczymy jeszcze raz bez nich.
 - Plik wyniku zmienia się tylko na lepszy i zawsze atomowo.
 """
+
 from __future__ import annotations
 
 import random
@@ -37,12 +38,12 @@ from .rules import BREAK_OBJECTIVES, SOFT, build
 class Incumbent:
     """Najlepszy dotąd terminarz; do pliku trafia tylko poprawa."""
 
-    WRITE_GAP = 0.2   # najmniejszy odstęp między zapisami pliku [s]
+    WRITE_GAP = 0.2  # najmniejszy odstęp między zapisami pliku [s]
 
     def __init__(self, inst: Instance, writer: Writer, soft: tuple[str, ...]):
         self.inst, self.writer, self.soft = inst, writer, soft
         self.want_breaks = any(c in BREAK_OBJECTIVES for c in inst.scored)
-        self.lower_bound = breaks_lower_bound(inst)   # może wzrosnąć po dowodzie (zob. _capped_stages)
+        self.lower_bound = breaks_lower_bound(inst)  # może wzrosnąć po dowodzie (zob. _capped_stages)
         self.key = None
         self.matches = None
         self._pending = False
@@ -89,7 +90,7 @@ class Incumbent:
                 return
             try:
                 self.writer.write(feasible_result(self.inst, self.matches))
-            except OSError as e:   # chwilowy błąd zapisu nie przerywa liczenia; próba przy kolejnym flush
+            except OSError as e:  # chwilowy błąd zapisu nie przerywa liczenia; próba przy kolejnym flush
                 _log(f"zapis wyniku nieudany: {e}")
                 return
             self._pending = False
@@ -101,7 +102,7 @@ class _Saver(cp_model.CpSolverSolutionCallback):
         super().__init__()
         self.lm, self.inc = lm, inc
         self.found = False
-        self.best = False          # znaleziono terminarz, którego nie da się poprawić
+        self.best = False  # znaleziono terminarz, którego nie da się poprawić
 
     def on_solution_callback(self) -> None:
         self.found = True
@@ -116,8 +117,7 @@ def _changes(lm):
     """K23: liczba meczów poprzedniego terminarza (po rozegranych kolejkach), które w modelu
     mają inną kolejkę albo innego gospodarza."""
     inst, idx = lm.inst, lm.idx
-    return sum(1 - lm.host_expr(idx[h], idx[a], r - 1)
-               for r, h, a in inst.previous if r > inst.played_rounds)
+    return sum(1 - lm.host_expr(idx[h], idx[a], r - 1) for r, h, a in inst.previous if r > inst.played_rounds)
 
 
 def _objective(lm) -> None:
@@ -198,15 +198,14 @@ def _dirty_rounds(inst: Instance) -> tuple[set[int], set[int]]:
             hosts |= {r for r in range(1, L + 1) if venue.get((a, r)) == venue.get((b, r)) == v}
     for g in inst.security_groups:
         for v in ("H", "A") if inst.legs == 2 else ("H",):
-            hosts |= {r for r in range(1, L + 1)
-                      if sum(venue.get((t, r)) == v for t in g["teams"]) > g["max_home"]}
+            hosts |= {r for r in range(1, L + 1) if sum(venue.get((t, r)) == v for t in g["teams"]) > g["max_home"]}
     k = inst.max_streak
     for t in inst.teams:
         seq = [venue.get((t, r)) for r in range(1, L + 1)]
         if inst.legs == 2:
             seq += [{"H": "A", "A": "H"}.get(v) for v in seq]
         for r0 in range(len(seq) - k):
-            win = seq[r0:r0 + k + 1]
+            win = seq[r0 : r0 + k + 1]
             if win[0] is not None and len(set(win)) == 1:
                 hosts |= {fold(r) for r in range(r0 + 1, r0 + k + 2)}
     return {r for r in pairs if r > P}, {r for r in hosts if r > P}
@@ -233,11 +232,11 @@ class _Repair:
         self.must, self.hosts = _dirty_rounds(inst)
         self.rounds = list(range(self.P + 1, self.L + 1))
         self.lock = threading.Lock()
-        self.best = None      # najlepszy terminarz jesienny {(kolejka 0-based, gospodarz, gość)}
-        self.cost = None      # liczba zmian w najlepszym
+        self.best = None  # najlepszy terminarz jesienny {(kolejka 0-based, gospodarz, gość)}
+        self.cost = None  # liczba zmian w najlepszym
         self.core = set(self.must)  # kolejki, które muszą być wolne: naruszenia + już zmienione pary
-        self.closed = set()   # zbiory wolnych kolejek zbadane do końca: nic lepszego tam nie ma
-        self.proven = False   # zbadany do końca zbiór wszystkich kolejek: wynik jest optymalny
+        self.closed = set()  # zbiory wolnych kolejek zbadane do końca: nic lepszego tam nie ma
+        self.proven = False  # zbadany do końca zbiór wszystkich kolejek: wynik jest optymalny
         self.tries = 0
 
     def attempt(self, free: set[int], limit: float):
@@ -301,7 +300,7 @@ class _Repair:
                 if frozenset(cand) not in self.closed:
                     fresh = cand
                     break
-            if fresh is None:           # wszystko tej wielkości zbadane: większe sąsiedztwo
+            if fresh is None:  # wszystko tej wielkości zbadane: większe sąsiedztwo
                 if k >= len(rest):
                     return
                 k += 1
@@ -312,7 +311,7 @@ class _Repair:
                 k, misses = max(1, k - 1), 0
             elif res is False:
                 misses += 1
-                if self.best is None:       # nawet poprawnego terminarza brak: szybko poszerzamy
+                if self.best is None:  # nawet poprawnego terminarza brak: szybko poszerzamy
                     k = max(1, 2 * k)
                 elif time.monotonic() - t0 < 0.6 and misses >= 2:
                     k, misses = k + 1, 0
@@ -325,8 +324,10 @@ def _local_repair(inst: Instance, inc: Incumbent, deadline: float, give_up: floa
     gość)] w indeksach albo None oraz informację, czy dowiedziono, że lepszego nie ma."""
     rep = _Repair(inst, inc)
     rep.attempt(rep.must, min(3.0, deadline - time.monotonic()))
-    threads = [threading.Thread(target=rep.search, args=(deadline, give_up, k), daemon=True)
-               for k in range(max(1, min(workers, 8)))]
+    threads = [
+        threading.Thread(target=rep.search, args=(deadline, give_up, k), daemon=True)
+        for k in range(max(1, min(workers, 8)))
+    ]
     for t in threads:
         t.start()
     for t in threads:
@@ -338,6 +339,7 @@ def _local_repair(inst: Instance, inc: Incumbent, deadline: float, give_up: floa
 
 def _log(msg: str) -> None:
     import sys
+
     print(msg, file=sys.stderr)
 
 
@@ -365,9 +367,9 @@ def _autumn(inst: Instance, season) -> list[tuple[int, int, int]]:
     return [(r - 1, idx[h], idx[a]) for r, h, a in season if r <= inst.rounds_per_leg]
 
 
-CAP_TEAMS = range(10, 21)   # mniejsze ligi pełny model rozwiązuje do końca; w większych etap nie zdąża w limicie
-CAP_ONE_TEAMS = 16          # do tylu drużyn opłaca się zacząć od limitu 1 (rozstrzyga się w 1–2 s)
-CAP_NO_SOLUTION = 0.35      # część czasu, po której etap bez żadnego terminarza jest przerywany
+CAP_TEAMS = range(10, 21)  # mniejsze ligi pełny model rozwiązuje do końca; w większych etap nie zdąża w limicie
+CAP_ONE_TEAMS = 16  # do tylu drużyn opłaca się zacząć od limitu 1 (rozstrzyga się w 1–2 s)
+CAP_NO_SOLUTION = 0.35  # część czasu, po której etap bez żadnego terminarza jest przerywany
 
 
 def _capped_model(inst: Instance, soft, cap: int):
@@ -397,7 +399,7 @@ def _capped_stages(inst: Instance, inc: Incumbent, soft, deadline: float, worker
     `seed`: podpowiedź (szkielet łamiący najmniej warunków), dopóki nie ma własnego terminarza.
     Zwraca True, gdy najlepszy terminarz jest dowiedzionym minimum (koniec liczenia)."""
     assert inst.legs == 1 and not inst.has_byes and not inst.in_season
-    for cap in ((1, 2, 3) if inst.n <= CAP_ONE_TEAMS else (2, 3)):
+    for cap in (1, 2, 3) if inst.n <= CAP_ONE_TEAMS else (2, 3):
         if deadline - time.monotonic() < 1.0:
             break
         lm = _capped_model(inst, soft, cap)
@@ -408,23 +410,25 @@ def _capped_stages(inst: Instance, inc: Incumbent, soft, deadline: float, worker
         # Limit 1 rozstrzyga się szybko albo wcale; limity 2 i 3 liczą do końca czasu, o ile dają terminarze.
         solver.parameters.max_time_in_seconds = max(0.2, min(0.15 * left, 6.0) if cap == 1 else left)
         cb = _Saver(lm, inc)
-        watchdog = threading.Timer(CAP_NO_SOLUTION * left, lambda: cb.found or solver.StopSearch())
+        watchdog = threading.Timer(CAP_NO_SOLUTION * left, lambda cb=cb, solver=solver: cb.found or solver.StopSearch())
         watchdog.daemon = True
         watchdog.start()
         status = solver.Solve(lm.m, cb)
         watchdog.cancel()
         inc.flush()
-        _log(f"limit {cap} przerw na drużynę: {solver.StatusName(status)}, "
-             f"najlepszy wynik: {-inc.key[1] if inc.key else 'brak'}")
+        _log(
+            f"limit {cap} przerw na drużynę: {solver.StatusName(status)}, "
+            f"najlepszy wynik: {-inc.key[1] if inc.key else 'brak'}"
+        )
         if cb.best:
             return True
         if cap == 1 and not soft:
             if status == cp_model.INFEASIBLE:
                 inc.lower_bound = max(inc.lower_bound, inst.n)
             elif status == cp_model.OPTIMAL:
-                return True        # optimum z limitem 1 to N przerw, a N−2 też mieściłoby się w limicie 1
+                return True  # optimum z limitem 1 to N przerw, a N−2 też mieściłoby się w limicie 1
         if cap > 1 and status not in (cp_model.OPTIMAL, cp_model.INFEASIBLE):
-            break                  # koniec czasu albo etap bez terminarza: wyższy limit nie pomoże
+            break  # koniec czasu albo etap bez terminarza: wyższy limit nie pomoże
     return False
 
 
@@ -434,7 +438,7 @@ def solve(inst: Instance, writer: Writer, deadline: float, workers: int = 8) -> 
     try:
         return _solve(inst, writer, deadline, workers, soft, inc)
     finally:
-        inc.flush()   # także przy wyjątku: najlepszy znaleziony terminarz trafia do pliku
+        inc.flush()  # także przy wyjątku: najlepszy znaleziony terminarz trafia do pliku
 
 
 def _solve(inst: Instance, writer: Writer, deadline: float, workers: int, soft, inc: Incumbent) -> str:
@@ -443,9 +447,10 @@ def _solve(inst: Instance, writer: Writer, deadline: float, workers: int, soft, 
         # Naprawa lokalna dostaje cały czas; pełny model liczy dalej tylko wtedy, gdy naprawa nic
         # nie znalazła (wtedy trzeba rozstrzygnąć sprzeczność) albo gdy są jeszcze warunki miękkie.
         now = time.monotonic()
-        more = bool(soft) or inc.want_breaks     # pełny model ma jeszcze co poprawiać
-        seed, proven = _local_repair(inst, inc, now + (0.5 if more else 1.0) * (deadline - now),
-                                     now + 0.35 * (deadline - now), workers)
+        more = bool(soft) or inc.want_breaks  # pełny model ma jeszcze co poprawiać
+        seed, proven = _local_repair(
+            inst, inc, now + (0.5 if more else 1.0) * (deadline - now), now + 0.35 * (deadline - now), workers
+        )
         if seed is not None and not more and (proven or deadline - time.monotonic() < 1.0):
             return "FEASIBLE"
     else:
@@ -465,14 +470,13 @@ def _solve(inst: Instance, writer: Writer, deadline: float, workers: int, soft, 
             # Brak idealnego szkieletu: szkielet łamiący jak najmniej warunków jako podpowiedź.
             budget = min(3.0, 0.08 * (deadline - time.monotonic()))
             seed = pattern_schedule(inst, time.monotonic() + budget, workers=min(2, workers), relax=True)
-        if (inc.matches is None and inc.want_breaks and inst.legs == 1 and not inst.has_byes
-                and inst.n in CAP_TEAMS):
+        if inc.matches is None and inc.want_breaks and inst.legs == 1 and not inst.has_byes and inst.n in CAP_TEAMS:
             if _capped_stages(inst, inc, soft, deadline, workers, seed):
                 _log("dowiedzione minimum przerw: koniec bez dalszego liczenia")
                 return "FEASIBLE"
             if inc.matches is not None:
                 if deadline - time.monotonic() < 1.0:
-                    return "FEASIBLE"      # etapy z limitem zużyły czas; wynik jest już zapisany
+                    return "FEASIBLE"  # etapy z limitem zużyły czas; wynik jest już zapisany
                 seed = _autumn(inst, inc.matches)
 
     phases = [soft, ()] if soft else [()]
@@ -489,7 +493,7 @@ def _solve(inst: Instance, writer: Writer, deadline: float, workers: int, soft, 
         if k == 0 and len(phases) > 1:
             # Faza z warunkami miękkimi: jeśli do połowy czasu nie ma w niej żadnego terminarza,
             # przerywamy ją i liczymy bez warunków miękkich. Jeśli terminarz jest, poprawiamy go
-            # do końca limitu (wcześniej faza kończyła się w połowie czasu także wtedy).
+            # do końca limitu.
             guard = threading.Timer(max(0.05, left * 0.5), _stop_if_empty, (solver, cb))
             guard.daemon = True
             guard.start()

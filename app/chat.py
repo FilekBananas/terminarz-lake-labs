@@ -7,6 +7,7 @@ Model działa w chmurze przez OpenAI Responses API z narzędziami (function call
 Stan rozmowy (dane ligi i ostatni wynik) trzyma przeglądarka i przesyła go przy każdym pytaniu;
 serwer zwraca odpowiedź, zmienione dane, nowy wynik i listę wykonanych akcji.
 """
+
 from __future__ import annotations
 
 import json
@@ -48,10 +49,16 @@ Masz narzędzia, które zmieniają dane ligi i przeliczają terminarz solverem. 
   które nie mogą grać u siebie w tej samej kolejce; runda = jesień albo wiosna (rewanże)."""
 
 
-# ====================================================================== definicje narzędzi
+# Definicje narzędzi
 def _fn(name, desc, props=None, required=()):
-    return {"type": "function", "function": {"name": name, "description": desc, "parameters": {
-        "type": "object", "properties": props or {}, "required": list(required)}}}
+    return {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": desc,
+            "parameters": {"type": "object", "properties": props or {}, "required": list(required)},
+        },
+    }
 
 
 TEAM = {"type": "string", "description": "nazwa drużyny"}
@@ -59,69 +66,158 @@ ROUND = {"type": "integer", "description": "numer kolejki (od 1)"}
 ROUNDS = {"type": "array", "items": {"type": "integer"}, "description": "numery kolejek"}
 
 TOOLS = [
-    _fn("pokaz_dane", "Podsumowanie ligi: drużyny, liczba kolejek, wybory telewizji, pary bezpieczeństwa, inne warunki "
-        "i ostatni wynik solvera."),
-    _fn("dodaj_wybor_tv", "Dodaje wybór telewizji: mecz dwóch drużyn w danej kolejce, opcjonalnie u wskazanego gospodarza.",
-        {"kolejka": ROUND, "druzyna_a": TEAM, "druzyna_b": TEAM,
-         "gospodarz": {"type": "string", "description": "gospodarz (jedna z dwóch drużyn) albo pomiń"}},
-        ["kolejka", "druzyna_a", "druzyna_b"]),
-    _fn("usun_warunek", "Usuwa warunek po identyfikatorze (np. TV3, B1, Z2).",
-        {"id": {"type": "string"}}, ["id"]),
-    _fn("dodaj_pare_bezpieczenstwa", "Dodaje parę bezpieczeństwa: dwie drużyny nie grają u siebie w tej samej kolejce.",
-        {"druzyna_a": TEAM, "druzyna_b": TEAM}, ["druzyna_a", "druzyna_b"]),
-    _fn("dodaj_zakaz_gry_u_siebie", "Zakaz gry u siebie drużyny we wskazanych kolejkach (remont, zamknięty stadion).",
-        {"druzyna": TEAM, "kolejki": ROUNDS}, ["druzyna", "kolejki"]),
-    _fn("dodaj_nakaz_gry_u_siebie", "Nakaz gry u siebie drużyny we wskazanych kolejkach (mecz otwarcia, puchary).",
-        {"druzyna": TEAM, "kolejki": ROUNDS}, ["druzyna", "kolejki"]),
-    _fn("dodaj_zakaz_meczu", "Mecz dwóch drużyn NIE może się odbyć we wskazanych kolejkach (np. przeniesienie meczu gdzie indziej).",
-        {"druzyna_a": TEAM, "druzyna_b": TEAM, "kolejki": ROUNDS}, ["druzyna_a", "druzyna_b", "kolejki"]),
-    _fn("dodaj_mecze_rozdzielone", "Dwa mecze muszą być oddalone o co najmniej `min_odstep` kolejek.",
-        {"mecz1_a": TEAM, "mecz1_b": TEAM, "mecz2_a": TEAM, "mecz2_b": TEAM,
-         "min_odstep": {"type": "integer", "description": "minimalna różnica numerów kolejek (≥1)"}},
-        ["mecz1_a", "mecz1_b", "mecz2_a", "mecz2_b", "min_odstep"]),
-    _fn("dodaj_grupe_bezpieczenstwa", "Grupa drużyn z jednego miasta/regionu: w kolejce najwyżej `max_gospodarzy` z nich gra u siebie.",
+    _fn(
+        "pokaz_dane",
+        "Podsumowanie ligi: drużyny, liczba kolejek, wybory telewizji, pary bezpieczeństwa, inne warunki "
+        "i ostatni wynik solvera.",
+    ),
+    _fn(
+        "dodaj_wybor_tv",
+        "Dodaje wybór telewizji: mecz dwóch drużyn w danej kolejce, opcjonalnie u wskazanego gospodarza.",
+        {
+            "kolejka": ROUND,
+            "druzyna_a": TEAM,
+            "druzyna_b": TEAM,
+            "gospodarz": {"type": "string", "description": "gospodarz (jedna z dwóch drużyn) albo pomiń"},
+        },
+        ["kolejka", "druzyna_a", "druzyna_b"],
+    ),
+    _fn("usun_warunek", "Usuwa warunek po identyfikatorze (np. TV3, B1, Z2).", {"id": {"type": "string"}}, ["id"]),
+    _fn(
+        "dodaj_pare_bezpieczenstwa",
+        "Dodaje parę bezpieczeństwa: dwie drużyny nie grają u siebie w tej samej kolejce.",
+        {"druzyna_a": TEAM, "druzyna_b": TEAM},
+        ["druzyna_a", "druzyna_b"],
+    ),
+    _fn(
+        "dodaj_zakaz_gry_u_siebie",
+        "Zakaz gry u siebie drużyny we wskazanych kolejkach (remont, zamknięty stadion).",
+        {"druzyna": TEAM, "kolejki": ROUNDS},
+        ["druzyna", "kolejki"],
+    ),
+    _fn(
+        "dodaj_nakaz_gry_u_siebie",
+        "Nakaz gry u siebie drużyny we wskazanych kolejkach (mecz otwarcia, puchary).",
+        {"druzyna": TEAM, "kolejki": ROUNDS},
+        ["druzyna", "kolejki"],
+    ),
+    _fn(
+        "dodaj_zakaz_meczu",
+        "Mecz dwóch drużyn NIE może się odbyć we wskazanych kolejkach (np. przeniesienie meczu gdzie indziej).",
+        {"druzyna_a": TEAM, "druzyna_b": TEAM, "kolejki": ROUNDS},
+        ["druzyna_a", "druzyna_b", "kolejki"],
+    ),
+    _fn(
+        "dodaj_mecze_rozdzielone",
+        "Dwa mecze muszą być oddalone o co najmniej `min_odstep` kolejek.",
+        {
+            "mecz1_a": TEAM,
+            "mecz1_b": TEAM,
+            "mecz2_a": TEAM,
+            "mecz2_b": TEAM,
+            "min_odstep": {"type": "integer", "description": "minimalna różnica numerów kolejek (≥1)"},
+        },
+        ["mecz1_a", "mecz1_b", "mecz2_a", "mecz2_b", "min_odstep"],
+    ),
+    _fn(
+        "dodaj_grupe_bezpieczenstwa",
+        "Grupa drużyn z jednego miasta/regionu: w kolejce najwyżej `max_gospodarzy` z nich gra u siebie.",
         {"druzyny": {"type": "array", "items": TEAM}, "max_gospodarzy": {"type": "integer"}},
-        ["druzyny", "max_gospodarzy"]),
-    _fn("ustaw_max_serie", "Najdłuższa dozwolona seria meczów z rzędu u siebie albo na wyjeździe (domyślnie 3).",
-        {"max_seria": {"type": "integer"}}, ["max_seria"]),
-    _fn("ustaw_rundy", "Liczba rund: 1 (każdy z każdym raz) albo 2 (mecz i rewanż, wiosna lustrem jesieni).",
-        {"rundy": {"type": "integer", "enum": [1, 2]}}, ["rundy"]),
+        ["druzyny", "max_gospodarzy"],
+    ),
+    _fn(
+        "ustaw_max_serie",
+        "Najdłuższa dozwolona seria meczów z rzędu u siebie albo na wyjeździe (domyślnie 3).",
+        {"max_seria": {"type": "integer"}},
+        ["max_seria"],
+    ),
+    _fn(
+        "ustaw_rundy",
+        "Liczba rund: 1 (każdy z każdym raz) albo 2 (mecz i rewanż, wiosna lustrem jesieni).",
+        {"rundy": {"type": "integer", "enum": [1, 2]}},
+        ["rundy"],
+    ),
     _fn("dodaj_druzyne", "Dodaje drużynę do ligi.", {"nazwa": {"type": "string"}}, ["nazwa"]),
     _fn("usun_druzyne", "Usuwa drużynę z ligi razem z jej warunkami.", {"druzyna": TEAM}, ["druzyna"]),
-    _fn("zmien_nazwe_druzyny", "Zmienia nazwę drużyny we wszystkich danych.",
-        {"druzyna": TEAM, "nowa_nazwa": {"type": "string"}}, ["druzyna", "nowa_nazwa"]),
-    _fn("gdzie_mecz", "W której kolejce i u kogo jest mecz dwóch drużyn w obecnym terminarzu.",
-        {"druzyna_a": TEAM, "druzyna_b": TEAM}, ["druzyna_a", "druzyna_b"]),
-    _fn("przelicz", "Przelicza terminarz solverem z obecnymi warunkami. Domyślnie zachowuje jak najwięcej meczów "
+    _fn(
+        "zmien_nazwe_druzyny",
+        "Zmienia nazwę drużyny we wszystkich danych.",
+        {"druzyna": TEAM, "nowa_nazwa": {"type": "string"}},
+        ["druzyna", "nowa_nazwa"],
+    ),
+    _fn(
+        "gdzie_mecz",
+        "W której kolejce i u kogo jest mecz dwóch drużyn w obecnym terminarzu.",
+        {"druzyna_a": TEAM, "druzyna_b": TEAM},
+        ["druzyna_a", "druzyna_b"],
+    ),
+    _fn(
+        "przelicz",
+        "Przelicza terminarz solverem z obecnymi warunkami. Domyślnie zachowuje jak najwięcej meczów "
         "z poprzedniego terminarza i minimalizuje przerwy. `rozegrane_kolejki` blokuje pierwsze N kolejek "
         "(zmiana w trakcie sezonu).",
-        {"minimalizuj_przerwy": {"type": "boolean"}, "zmieniaj_jak_najmniej": {"type": "boolean"},
-         "rozegrane_kolejki": {"type": "integer", "description": "liczba rozegranych kolejek, które się nie zmieniają"}}),
-    _fn("propozycja_naprawy", "Gdy terminarza nie da się ułożyć: najmniejsza liczba wyborów telewizji i par "
-        "bezpieczeństwa do usunięcia, żeby terminarz istniał (nic nie zmienia w danych)."),
-    _fn("zastosuj_naprawe", "Usuwa wskazane warunki i przelicza terminarz (po zgodzie operatora).",
-        {"ids": {"type": "array", "items": {"type": "string"}}}, ["ids"]),
-    _fn("mozliwe_kolejki", "Dla meczu dwóch drużyn sprawdza każdą kolejkę i gospodarza: czy po dodaniu takiego wyboru "
+        {
+            "minimalizuj_przerwy": {"type": "boolean"},
+            "zmieniaj_jak_najmniej": {"type": "boolean"},
+            "rozegrane_kolejki": {
+                "type": "integer",
+                "description": "liczba rozegranych kolejek, które się nie zmieniają",
+            },
+        },
+    ),
+    _fn(
+        "propozycja_naprawy",
+        "Gdy terminarza nie da się ułożyć: najmniejsza liczba wyborów telewizji i par "
+        "bezpieczeństwa do usunięcia, żeby terminarz istniał (nic nie zmienia w danych).",
+    ),
+    _fn(
+        "zastosuj_naprawe",
+        "Usuwa wskazane warunki i przelicza terminarz (po zgodzie operatora).",
+        {"ids": {"type": "array", "items": {"type": "string"}}},
+        ["ids"],
+    ),
+    _fn(
+        "mozliwe_kolejki",
+        "Dla meczu dwóch drużyn sprawdza każdą kolejkę i gospodarza: czy po dodaniu takiego wyboru "
         "telewizji terminarz nadal istnieje. Lista `nierozstrzygniete` to kolejki, dla których zabrakło czasu "
-        "(nie znaczy to, że się nie da).", {"druzyna_a": TEAM, "druzyna_b": TEAM}, ["druzyna_a", "druzyna_b"]),
-    _fn("terminarz_druzyny", "Mecze jednej drużyny w ostatnim terminarzu: kolejka, rywal, dom/wyjazd, przerwy.",
-        {"druzyna": TEAM}, ["druzyna"]),
+        "(nie znaczy to, że się nie da).",
+        {"druzyna_a": TEAM, "druzyna_b": TEAM},
+        ["druzyna_a", "druzyna_b"],
+    ),
+    _fn(
+        "terminarz_druzyny",
+        "Mecze jednej drużyny w ostatnim terminarzu: kolejka, rywal, dom/wyjazd, przerwy.",
+        {"druzyna": TEAM},
+        ["druzyna"],
+    ),
     _fn("mecze_kolejki", "Mecze w danej kolejce ostatniego terminarza.", {"kolejka": ROUND}, ["kolejka"]),
-    _fn("obsadz_sedziow", "Obsada sędziów głównych do ostatniego terminarza: sędzia nie prowadzi meczu drużyny ze swojego "
+    _fn(
+        "obsadz_sedziow",
+        "Obsada sędziów głównych do ostatniego terminarza: sędzia nie prowadzi meczu drużyny ze swojego "
         "miasta, najkrótszy łączny dojazd (km w linii prostej), równe obciążenie. Zwraca podsumowanie, a z numerem "
         "kolejki – sędziego i dojazd do każdego meczu tej kolejki. Pokazuje operatorowi zakładkę Sędziowie.",
-        {"kolejka": {"type": "integer", "description": "numer kolejki (od 1) albo pomiń dla całego sezonu"}}),
-    _fn("atrakcyjnosc", "Atrakcyjność ostatniego terminarza: hity sezonu (siła marek + derby), hit każdej kolejki, kolejki "
+        {"kolejka": {"type": "integer", "description": "numer kolejki (od 1) albo pomiń dla całego sezonu"}},
+    ),
+    _fn(
+        "atrakcyjnosc",
+        "Atrakcyjność ostatniego terminarza: hity sezonu (siła marek + derby), hit każdej kolejki, kolejki "
         "z kilkoma hitami naraz i bez hitu. `rozloz=true` dopisuje warunek HITY (każdy hit w innej kolejce) i przelicza.",
-        {"rozloz": {"type": "boolean", "description": "rozłóż hity po różnych kolejkach i przelicz terminarz"}}),
-    _fn("wycofaj_druzyne", "Podgląd wycofania drużyn(y) po wskazanej kolejce: odwołane mecze, przeliczona reszta sezonu "
+        {"rozloz": {"type": "boolean", "description": "rozłóż hity po różnych kolejkach i przelicz terminarz"}},
+    ),
+    _fn(
+        "wycofaj_druzyne",
+        "Podgląd wycofania drużyn(y) po wskazanej kolejce: odwołane mecze, przeliczona reszta sezonu "
         "(mniej pauz). Niczego nie zmienia – operator zatwierdza w oknie.",
-        {"druzyny": {"type": "array", "items": TEAM}, "po_kolejce": {"type": "integer", "description": "liczba rozegranych kolejek (0 = przed sezonem)"}},
-        ["druzyny", "po_kolejce"]),
+        {
+            "druzyny": {"type": "array", "items": TEAM},
+            "po_kolejce": {"type": "integer", "description": "liczba rozegranych kolejek (0 = przed sezonem)"},
+        },
+        ["druzyny", "po_kolejce"],
+    ),
 ]
 
 
-# ====================================================================== stan i wykonanie narzędzi
+# Stan i wykonanie narzędzi
 def _norm(s: str) -> str:
     """Małe litery bez polskich znaków, pojedyncze odstępy („  ŁKS   Łódź ” -> „lks lodz”)."""
     s = unicodedata.normalize("NFKD", s.replace("ł", "l").replace("Ł", "L"))
@@ -189,9 +285,20 @@ class ChatState:
         return a, b
 
     def new_id(self, prefix: str) -> str:
-        used = {it.get("id") for f in ("tv_picks", "security_pairs", "home_forbidden", "home_required",
-                                       "forbidden_match", "separated_matches", "security_groups", "new_tv_picks")
-                for it in self.data.get(f, []) or []}
+        used = {
+            it.get("id")
+            for f in (
+                "tv_picks",
+                "security_pairs",
+                "home_forbidden",
+                "home_required",
+                "forbidden_match",
+                "separated_matches",
+                "security_groups",
+                "new_tv_picks",
+            )
+            for it in self.data.get(f, []) or []
+        }
         k = 1
         while f"{prefix}{k}" in used:
             k += 1
@@ -205,18 +312,36 @@ class ChatState:
     def pokaz_dane(self):
         d = self.data
         n, legs = len(d.get("teams", [])), d.get("legs", 1)
-        out = {"druzyny": d.get("teams"), "rundy": legs, "kolejki": legs * (n if n % 2 else n - 1),
-               "wybory_tv": d.get("tv_picks", []), "pary_bezpieczenstwa": d.get("security_pairs", []),
-               "inne": {f: d[f] for f in ("home_forbidden", "home_required", "forbidden_match", "separated_matches",
-                                          "security_groups", "max_streak") if d.get(f)}}
+        out = {
+            "druzyny": d.get("teams"),
+            "rundy": legs,
+            "kolejki": legs * (n if n % 2 else n - 1),
+            "wybory_tv": d.get("tv_picks", []),
+            "pary_bezpieczenstwa": d.get("security_pairs", []),
+            "inne": {
+                f: d[f]
+                for f in (
+                    "home_forbidden",
+                    "home_required",
+                    "forbidden_match",
+                    "separated_matches",
+                    "security_groups",
+                    "max_streak",
+                )
+                if d.get(f)
+            },
+        }
         if d.get("new_tv_picks"):
             out["nowe_wybory_tv"] = d["new_tv_picks"]
         if d.get("mode") == "in_season" and d.get("previous_schedule"):
             out["zmiana_w_sezonie"] = {"rozegrane_kolejki": d.get("played_rounds", 0)}
         r = self.result or {}
         if r:
-            out["ostatni_wynik"] = {"status": r.get("status"), "przerwy": (r.get("penalties") or {}).get("breaks"),
-                                    "konflikt": r.get("conflict_details")}
+            out["ostatni_wynik"] = {
+                "status": r.get("status"),
+                "przerwy": (r.get("penalties") or {}).get("breaks"),
+                "konflikt": r.get("conflict_details"),
+            }
         return out
 
     def dodaj_wybor_tv(self, kolejka, druzyna_a, druzyna_b, gospodarz=None):
@@ -234,8 +359,16 @@ class ChatState:
         return {"ok": True, "id": pick["id"]}
 
     def usun_warunek(self, id):
-        for f in ("tv_picks", "new_tv_picks", "security_pairs", "home_forbidden", "home_required",
-                  "forbidden_match", "separated_matches", "security_groups"):
+        for f in (
+            "tv_picks",
+            "new_tv_picks",
+            "security_pairs",
+            "home_forbidden",
+            "home_required",
+            "forbidden_match",
+            "separated_matches",
+            "security_groups",
+        ):
             items = self.data.get(f, []) or []
             if any(it.get("id") == id for it in items):
                 self.data[f] = [it for it in items if it.get("id") != id]
@@ -329,8 +462,16 @@ class ChatState:
         def uses(it):
             vals = [it.get("team")] + list(it.get("teams", [])) + [x for m in it.get("matches", []) for x in m]
             return t in vals
-        for f in ("tv_picks", "security_pairs", "home_forbidden", "home_required", "forbidden_match",
-                  "separated_matches", "security_groups"):
+
+        for f in (
+            "tv_picks",
+            "security_pairs",
+            "home_forbidden",
+            "home_required",
+            "forbidden_match",
+            "separated_matches",
+            "security_groups",
+        ):
             if self.data.get(f):
                 self.data[f] = [it for it in self.data[f] if not uses(it)]
         self.data["allow_byes"] = len(self.data["teams"]) % 2 == 1
@@ -351,6 +492,7 @@ class ChatState:
             if isinstance(x, dict):
                 return {k: (v if k == "id" else ren(v)) for k, v in x.items()}
             return x
+
         self.data = ren(self.data)
         cities = self.data.get("team_cities")
         if isinstance(cities, dict) and t in cities:  # miasta drużyn (obsada sędziów): klucz to nazwa drużyny
@@ -371,6 +513,7 @@ class ChatState:
 
     def przelicz(self, minimalizuj_przerwy=None, zmieniaj_jak_najmniej=None, rozegrane_kolejki=None):
         from solver.api import solve_dict
+
         minimize = self.settings.get("minimize_breaks", True) if minimalizuj_przerwy is None else minimalizuj_przerwy
         stable = self.settings.get("keep_changes", True) if zmieniaj_jak_najmniej is None else zmieniaj_jak_najmniej
         d = self.data
@@ -389,8 +532,10 @@ class ChatState:
         if isinstance(played, bool) or not isinstance(played, int) or not 0 <= played < max(1, self.num_rounds()):
             raise ValueError(f"Liczba rozegranych kolejek musi być od 0 do {self.num_rounds() - 1}.")
         if played and not prev:
-            raise ValueError("Nie mogę zablokować rozegranych kolejek: brak poprzedniego terminarza tej ligi. "
-                             "Najpierw przelicz terminarz bez rozegranych kolejek.")
+            raise ValueError(
+                "Nie mogę zablokować rozegranych kolejek: brak poprzedniego terminarza tej ligi. "
+                "Najpierw przelicz terminarz bez rozegranych kolejek."
+            )
         if prev and (season or stable or played):
             raw.update(mode="in_season", previous_schedule=prev, played_rounds=played)
             scored.append("K23")
@@ -438,15 +583,26 @@ class ChatState:
         if not isinstance(matches, list) or len(matches) != legs * n * (n - 1) // 2:
             return False
         ok = set(teams)
-        return all(isinstance(m, dict) and m.get("home") in ok and m.get("away") in ok
-                   and isinstance(m.get("round"), int) and 1 <= m["round"] <= R for m in matches)
+        return all(
+            isinstance(m, dict)
+            and m.get("home") in ok
+            and m.get("away") in ok
+            and isinstance(m.get("round"), int)
+            and 1 <= m["round"] <= R
+            for m in matches
+        )
 
     def propozycja_naprawy(self):
         from solver.api import repair_dict
+
         r = repair_dict(self._current(), time_limit=float(self.settings.get("time_limit", 10)), workers=8)
         self.ui.append({"type": "open_tab", "tab": "report"})
-        return {"status": r["status"], "usun": r.get("remove_details"), "najmniejsza": r.get("optimal"),
-                "powod": r.get("reason")}
+        return {
+            "status": r["status"],
+            "usun": r.get("remove_details"),
+            "najmniejsza": r.get("optimal"),
+            "powod": r.get("reason"),
+        }
 
     def zastosuj_naprawe(self, ids):
         for cid in ids:
@@ -455,18 +611,24 @@ class ChatState:
 
     def mozliwe_kolejki(self, druzyna_a, druzyna_b):
         from solver.api import tv_slots_dict
+
         a, b = self.pair(druzyna_a, druzyna_b)
         r = tv_slots_dict(self._current(), [a, b], time_limit=15, workers=8)
         if r["status"] != "OK":
             return r
         self.ui.append({"type": "show_slots", "teams": [a, b], "slots": r["rounds"]})
-        return {"mecz": f"{a} – {b}",
-                f"u_{a}": [x["round"] for x in r["rounds"] if x["home"][a]],
-                f"u_{b}": [x["round"] for x in r["rounds"] if x["home"][b]],
-                # „niemożliwe” tylko po dowodzie dla obu gospodarzy; brak czasu to osobna lista
-                "niemozliwe": [x["round"] for x in r["rounds"] if x["home"][a] is False and x["home"][b] is False],
-                "nierozstrzygniete": [x["round"] for x in r["rounds"]
-                                      if None in (x["home"][a], x["home"][b]) and not x["home"][a] and not x["home"][b]]}
+        return {
+            "mecz": f"{a} – {b}",
+            f"u_{a}": [x["round"] for x in r["rounds"] if x["home"][a]],
+            f"u_{b}": [x["round"] for x in r["rounds"] if x["home"][b]],
+            # „niemożliwe” tylko po dowodzie dla obu gospodarzy; brak czasu to osobna lista
+            "niemozliwe": [x["round"] for x in r["rounds"] if x["home"][a] is False and x["home"][b] is False],
+            "nierozstrzygniete": [
+                x["round"]
+                for x in r["rounds"]
+                if None in (x["home"][a], x["home"][b]) and not x["home"][a] and not x["home"][b]
+            ],
+        }
 
     def _need_result(self):
         if not self.result or self.result.get("status") != "FEASIBLE":
@@ -481,8 +643,14 @@ class ChatState:
             if t in (m["home"], m["away"]):
                 v = "dom" if m["home"] == t else "wyjazd"
                 # przerwa = to samo miejsce co w POPRZEDNIEJ kolejce; pauza przerywa serię
-                rows.append({"kolejka": m["round"], "rywal": m["away"] if v == "dom" else m["home"], "gdzie": v,
-                             "przerwa": prev == (m["round"] - 1, v)})
+                rows.append(
+                    {
+                        "kolejka": m["round"],
+                        "rywal": m["away"] if v == "dom" else m["home"],
+                        "gdzie": v,
+                        "przerwa": prev == (m["round"] - 1, v),
+                    }
+                )
                 prev = (m["round"], v)
         out = {"druzyna": t, "mecze": rows, "przerwy": sum(r["przerwa"] for r in rows)}
         idle = sorted(set(range(1, self.num_rounds() + 1)) - {r["kolejka"] for r in rows})
@@ -498,6 +666,7 @@ class ChatState:
 
     def obsadz_sedziow(self, kolejka=None):
         from solver.referees import assign_referees
+
         matches = [{"round": m["round"], "home": m["home"], "away": m["away"]} for m in self._need_result()]
         k = None if kolejka in (None, "") else self.round_no(kolejka)
         r = assign_referees(self.data, matches, time_limit=5, workers=8)
@@ -508,27 +677,47 @@ class ChatState:
             if r.get("missing"):
                 out["brak_miasta"] = r["missing"]
             return out
-        out.update({"laczny_dojazd_km": r["total_km"], "obsada_po_kolei_km": r["baseline_km"],
-                    "oszczednosc_proc": r["saving_pct"], "srednio_km_na_mecz": r["avg_km"],
-                    "mecze_na_sedziego": f"{r['load_min']}–{r['load_max']}",
-                    "przykladowa_kadra": r["example_referees"], "zasady": r["rules"]})
+        out.update(
+            {
+                "laczny_dojazd_km": r["total_km"],
+                "obsada_po_kolei_km": r["baseline_km"],
+                "oszczednosc_proc": r["saving_pct"],
+                "srednio_km_na_mecz": r["avg_km"],
+                "mecze_na_sedziego": f"{r['load_min']}–{r['load_max']}",
+                "przykladowa_kadra": r["example_referees"],
+                "zasady": r["rules"],
+            }
+        )
         if k is not None:
             out["kolejka"] = k
-            out["obsada"] = [{"mecz": f"{m['home']} – {m['away']}", "stadion": m["venue"], "sedzia": m["referee"],
-                              "z_miasta": m["referee_city"], "km": m["km"]}
-                             for m in r["matches"] if m["round"] == k]
+            out["obsada"] = [
+                {
+                    "mecz": f"{m['home']} – {m['away']}",
+                    "stadion": m["venue"],
+                    "sedzia": m["referee"],
+                    "z_miasta": m["referee_city"],
+                    "km": m["km"],
+                }
+                for m in r["matches"]
+                if m["round"] == k
+            ]
         else:
-            out["sedziowie"] = [{"sedzia": x["id"], "miasto": x["city"], "mecze": x["matches"], "km": x["km"]}
-                                for x in r["referees"]]
+            out["sedziowie"] = [
+                {"sedzia": x["id"], "miasto": x["city"], "mecze": x["matches"], "km": x["km"]} for x in r["referees"]
+            ]
         return out
 
     def _hits(self):
         from solver.attractiveness import analyze
+
         r = analyze(self.data, self._need_result())
-        return r, {"podsumowanie": r["summary"], "kolejki_z_kilkoma_hitami": r["clash_rounds"],
-                   "kolejki_bez_hitu": r["no_hit_rounds"],
-                   "hity": [f"{' – '.join(p['teams'])}{' (derby)' if p['derby'] else ''}" for p in r["top"]],
-                   "przerwy": (self.result.get("penalties") or {}).get("breaks")}
+        return r, {
+            "podsumowanie": r["summary"],
+            "kolejki_z_kilkoma_hitami": r["clash_rounds"],
+            "kolejki_bez_hitu": r["no_hit_rounds"],
+            "hity": [f"{' – '.join(p['teams'])}{' (derby)' if p['derby'] else ''}" for p in r["top"]],
+            "przerwy": (self.result.get("penalties") or {}).get("breaks"),
+        }
 
     def atrakcyjnosc(self, rozloz=False):
         r, out = self._hits()
@@ -545,6 +734,7 @@ class ChatState:
 
     def wycofaj_druzyne(self, druzyny, po_kolejce):
         from solver.withdrawal import withdraw
+
         matches = self._need_result()
         if not isinstance(druzyny, (list, tuple)) or not druzyny:
             raise ValueError("Podaj co najmniej jedną drużynę.")
@@ -557,14 +747,22 @@ class ChatState:
             self.ui.append({"type": "show_withdraw", "teams": teams, "after": p, "result": r})
         out = {"status": r["status"], "podsumowanie": r["summary"]}
         if r["status"] in ("OPTIMAL", "FEASIBLE"):
-            out.update({"odwolane_mecze": len(r["cancelled"]), "przesuniete_mecze": len(r["changes"]),
-                        "pauzy_przed": r["pauses_before"], "pauzy_po": r["pauses_after"],
-                        "ostatnia_kolejka": f"{r['last_round_before']} → {r['last_round_after']}",
-                        "zmiany": [f"{c['home']} – {c['away']}: kolejka {c['from']} → {c['to']}" for c in r["changes"][:20]]})
+            out.update(
+                {
+                    "odwolane_mecze": len(r["cancelled"]),
+                    "przesuniete_mecze": len(r["changes"]),
+                    "pauzy_przed": r["pauses_before"],
+                    "pauzy_po": r["pauses_after"],
+                    "ostatnia_kolejka": f"{r['last_round_before']} → {r['last_round_after']}",
+                    "zmiany": [
+                        f"{c['home']} – {c['away']}: kolejka {c['from']} → {c['to']}" for c in r["changes"][:20]
+                    ],
+                }
+            )
         return out
 
 
-# ====================================================================== pętla rozmowy
+# Pętla rozmowy
 def _api_key() -> str | None:
     key = os.environ.get("OPENAI_API_KEY")
     if not key and (ROOT / ".openai_key").exists():
@@ -587,8 +785,11 @@ def _create(model: str, items: list[dict], previous_id: str | None) -> dict:
     body = {"model": model, "instructions": SYSTEM, "input": items, "tools": TOOLS_RESPONSES}
     if previous_id:
         body["previous_response_id"] = previous_id
-    req = urllib.request.Request(f"{BASE_URL}/responses", data=json.dumps(body).encode(),
-                                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    req = urllib.request.Request(
+        f"{BASE_URL}/responses",
+        data=json.dumps(body).encode(),
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+    )
     try:
         with urllib.request.urlopen(req, timeout=180) as r:
             return json.load(r)
@@ -619,8 +820,11 @@ def chat(history: list[dict], data: dict, result: dict | None, settings: dict | 
     """history: [{"role": "user"|"assistant", "content": str}, ...] – ostatnia wiadomość to pytanie operatora."""
     state = ChatState(data, result, settings or {})
     model = (settings or {}).get("model") if (settings or {}).get("model") in ALLOWED_MODELS else MODEL
-    items = [{"role": m["role"], "content": str(m.get("content", ""))} for m in history
-             if m.get("role") in ("user", "assistant") and m.get("content")][-20:]
+    items = [
+        {"role": m["role"], "content": str(m.get("content", ""))}
+        for m in history
+        if m.get("role") in ("user", "assistant") and m.get("content")
+    ][-20:]
     names = {t["function"]["name"] for t in TOOLS}
     resp = _create(model, items, None)
     reply = ""
@@ -639,11 +843,21 @@ def chat(history: list[dict], data: dict, result: dict | None, settings: dict | 
                 out = getattr(state, name)(**args)
             except Exception as e:  # błąd narzędzia wraca do modelu jako treść, model może poprawić wywołanie
                 out = {"blad": str(e)}
-            outputs.append({"type": "function_call_output", "call_id": call["call_id"],
-                            "output": json.dumps(out, ensure_ascii=False, default=str)[:12000]})
+            outputs.append(
+                {
+                    "type": "function_call_output",
+                    "call_id": call["call_id"],
+                    "output": json.dumps(out, ensure_ascii=False, default=str)[:12000],
+                }
+            )
         resp = _create(model, outputs, resp.get("id"))
     else:
         reply = "Przerwałem po zbyt wielu krokach – spróbuj zadać pytanie prościej."
-    return {"reply": reply, "actions": state.actions, "ui": state.ui,
-            "data": state.data if state.changed_data else None,
-            "result": state.result if state.new_result else None, "model": model}
+    return {
+        "reply": reply,
+        "actions": state.actions,
+        "ui": state.ui,
+        "data": state.data if state.changed_data else None,
+        "result": state.result if state.new_result else None,
+        "model": model,
+    }

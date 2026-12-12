@@ -4,6 +4,7 @@ Dodanie nowej reguły: napisz funkcję i dopisz ją do STRUCTURE (zawsze obowią
 CONDITIONS (warunek z identyfikatorem, który może brać udział w sprzeczności)
 albo SOFT (warunek miękki, egzekwowany tylko gdy jest w polu `scored`).
 """
+
 from __future__ import annotations
 
 import os
@@ -11,7 +12,7 @@ import os
 from .model import LeagueModel
 
 
-# ====================================================================== struktura ligi
+# Struktura ligi
 def h2_one_match_per_round(lm: LeagueModel) -> None:
     """H2: każda drużyna gra raz w kolejce; przy pauzach dokładnie jedna drużyna pauzuje
     (pauza = mecz z drużyną-widmem, więc to zwykłe „raz w kolejce” dla N+1 drużyn)."""
@@ -60,7 +61,7 @@ def in_season_fixed_rounds(lm: LeagueModel) -> None:
 STRUCTURE = [h2_one_match_per_round, h3_each_pair_once, h6_max_streak, in_season_fixed_rounds]
 
 
-# ====================================================================== warunki z id
+# Warunki z id
 def h4_tv_picks(lm: LeagueModel) -> None:
     """H4: mecz wybrany przez telewizję w danej kolejce, u wskazanego gospodarza."""
     for p in lm.inst.tv_picks:
@@ -130,11 +131,18 @@ def k16_separated_matches(lm: LeagueModel) -> None:
                     lm.add(x[a, b, r1] + x[b, a, r1] + x[c, d, r2] + x[d, c, r2] <= 1, lit)
 
 
-CONDITIONS = [h4_tv_picks, h5_security_pairs, k17_security_groups, k13_home_forbidden,
-              k14_home_required, k15_forbidden_match, k16_separated_matches]
+CONDITIONS = [
+    h4_tv_picks,
+    h5_security_pairs,
+    k17_security_groups,
+    k13_home_forbidden,
+    k14_home_required,
+    k15_forbidden_match,
+    k16_separated_matches,
+]
 
 
-# ====================================================================== warunki miękkie
+# Warunki miękkie
 def k6_mild_start_end(lm: LeagueModel) -> None:
     """K6: brak przerw między kolejkami 1–2 i między dwiema ostatnimi."""
     if lm.R < 2:  # sezon z jedną kolejką (2 drużyny, 1 runda) nie ma przerw

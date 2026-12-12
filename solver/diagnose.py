@@ -4,6 +4,7 @@ Wypisuje status, naruszone warunki twarde (z kodem i identyfikatorem warunku), s
 warunków miękkich z pola `scored`, liczbę przerw łącznie i na drużynę, a przy sprzeczności
 opis każdego warunku z raportu. Kod wyjścia 1, gdy terminarz łamie warunek twardy.
 """
+
 from __future__ import annotations
 
 import argparse

@@ -4,6 +4,7 @@ Daje poprawny system każdy z każdym z małą liczbą przerw. Nie uwzględnia w
 ani bezpieczeństwa, więc służy tylko jako podpowiedź (hint) dla CP-SAT, który go naprawia.
 Przy nieparzystej liczbie drużyn dokładamy drużynę-widmo: mecz z nią to pauza.
 """
+
 from __future__ import annotations
 
 import random
@@ -32,7 +33,7 @@ def hint_schedule(inst, seed: int = 0):
     rnd = random.Random(seed)
     slot_of = list(range(m))
     if seed:
-        rnd.shuffle(slot_of)           # inne przypisanie drużyn do pozycji koła
+        rnd.shuffle(slot_of)  # inne przypisanie drużyn do pozycji koła
     team_at = {s: t for t, s in enumerate(slot_of)}
     games, byes = [], []
     for r, rnd_games in enumerate(circle_rounds(m)):

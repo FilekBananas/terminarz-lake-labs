@@ -4,23 +4,30 @@ Sprawdzamy status z odpowiedzią jury, poprawność terminarza i format pliku wy
 Przykład wykrytego błędu: gdy zapis wyniku nie był atomowy, przerwany program zostawiał
 pusty plik; test_result_file_is_valid_json_even_when_cut wykrywa taki plik.
 """
+
 import json
 import subprocess
 import sys
 
 import pytest
-
 from conftest import PUBLIC, ROOT, public, violations
 
-BASE_AND_SMALL = sorted(p.name.replace(".input.json", "")
-                        for p in PUBLIC.glob("*/*.input.json")
-                        if p.parent.name in {"base", "K1", "K5", "K6", "K7", "K8", "K13", "K14",
-                                             "K15", "K16", "K17", "K18", "K19", "K20", "L1", "L2", "L4"})
+BASE_AND_SMALL = sorted(
+    p.name.replace(".input.json", "")
+    for p in PUBLIC.glob("*/*.input.json")
+    if p.parent.name
+    in {"base", "K1", "K5", "K6", "K7", "K8", "K13", "K14", "K15", "K16", "K17", "K18", "K19", "K20", "L1", "L2", "L4"}
+)
 
 
 def run_cli(inp, out, *extra):
-    return subprocess.run([sys.executable, "-m", "solver", "--input", str(inp), "--output", str(out), *extra],
-                          cwd=ROOT, capture_output=True, text=True, timeout=120)
+    return subprocess.run(
+        [sys.executable, "-m", "solver", "--input", str(inp), "--output", str(out), *extra],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
 
 
 @pytest.mark.parametrize("name", BASE_AND_SMALL)

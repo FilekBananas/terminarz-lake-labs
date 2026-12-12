@@ -1,4 +1,5 @@
 """Obsada sędziów (dodatek dla operatora): reguły twarde sprawdzane niezależnie od modelu."""
+
 import json
 from pathlib import Path
 
@@ -37,20 +38,26 @@ def test_hard_rules_and_fair_load(name):
     seen = set()
     for m in r["matches"]:
         assert city[m["referee"]] not in (tc[m["home"]], tc[m["away"]])  # nie „u siebie”
-        assert (m["round"], m["referee"]) not in seen                     # 1 mecz w kolejce
+        assert (m["round"], m["referee"]) not in seen  # 1 mecz w kolejce
         seen.add((m["round"], m["referee"]))
         assert m["km"] == km(city[m["referee"]], tc[m["home"]])
     loads = [x["matches"] for x in r["referees"]]
     assert max(loads) - min(loads) <= 3
     assert r["total_km"] == sum(m["km"] for m in r["matches"])
-    assert r["baseline_km"] and r["total_km"] < r["baseline_km"]          # krócej niż obsada po kolei
+    assert r["baseline_km"] and r["total_km"] < r["baseline_km"]  # krócej niż obsada po kolei
 
 
 def test_custom_referees_and_cities():
-    raw = {"teams": ["Alfa", "Beta", "Gamma", "Delta"],
-           "team_cities": {"Alfa": "Warszawa", "Beta": "Kraków", "Gamma": "Gdańsk", "Delta": "Wrocław"},
-           "referees": [{"id": "R1", "city": "Warszawa"}, {"id": "R2", "city": "Kraków"},
-                        {"id": "R3", "city": "Poznań"}, {"id": "R4", "city": "Łódź"}]}
+    raw = {
+        "teams": ["Alfa", "Beta", "Gamma", "Delta"],
+        "team_cities": {"Alfa": "Warszawa", "Beta": "Kraków", "Gamma": "Gdańsk", "Delta": "Wrocław"},
+        "referees": [
+            {"id": "R1", "city": "Warszawa"},
+            {"id": "R2", "city": "Kraków"},
+            {"id": "R3", "city": "Poznań"},
+            {"id": "R4", "city": "Łódź"},
+        ],
+    }
     assert team_cities(raw)[1] == []
     res = solve_dict(raw, time_limit=5, workers=2)
     r = assign_referees(raw, res["matches"], time_limit=5, workers=2)

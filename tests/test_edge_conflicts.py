@@ -5,15 +5,22 @@ lista wszystkich warunków (K19) i nieredukowalny (K20). Przykład wykrytego bł
 minimalizacji w explain_conflict raport dla K19_01 zawierał nadmiarowe wybory telewizji
 i test_conflict_is_irreducible zgłaszał warunek, którego usunięcie nie daje terminarza.
 """
-import pytest
 
+import pytest
 from conftest import TEAMS8, league, public, solve
 
 
 def only(raw: dict, ids: set) -> dict:
     out = dict(raw)
-    for f in ("tv_picks", "security_pairs", "security_groups", "home_forbidden", "home_required",
-              "forbidden_match", "separated_matches"):
+    for f in (
+        "tv_picks",
+        "security_pairs",
+        "security_groups",
+        "home_forbidden",
+        "home_required",
+        "forbidden_match",
+        "separated_matches",
+    ):
         if f in out:
             out[f] = [it for it in out[f] if it["id"] in ids]
     return out
@@ -51,8 +58,11 @@ def test_odd_league_with_byes():
 
 
 def test_spring_tv_pick_fixes_autumn_match():
-    raw = {"teams": TEAMS8, "legs": 2,
-           "tv_picks": [{"id": "TV1", "round": 10, "teams": ["Legia", "Wisla"], "home": "Legia"}]}
+    raw = {
+        "teams": TEAMS8,
+        "legs": 2,
+        "tv_picks": [{"id": "TV1", "round": 10, "teams": ["Legia", "Wisla"], "home": "Legia"}],
+    }
     res = solve(raw)
     assert {"round": 3, "home": "Wisla", "away": "Legia"} in res["matches"]
 
@@ -68,10 +78,10 @@ def test_invalid_input_reason():
 
 
 def test_single_round_season_with_k6():
-    # 2 drużyny i 1 runda to sezon z jedną kolejką: K6 nie ma czego ograniczać. Dawniej budowa
-    # modelu z K6 kończyła się wyjątkiem (brak zmiennej przerwy) i wynikiem UNKNOWN zamiast dowodu.
+    # Sezon z jedną kolejką nie ma przerw, więc K6 nie może wywrócić budowy modelu.
     from solver.instance import parse_instance
     from solver.rules import build
+
     raw = {"teams": ["A", "B"], "legs": 1, "scored": ["K6"]}
     build(parse_instance(raw), soft=("K6",))
     assert solve(raw)["status"] == "FEASIBLE"

@@ -4,6 +4,7 @@ Test różnicowy z ustalonym ziarnem. Losowe (także celowo zepsute) dane i term
 do naszego kodu i do walidatora jury z pakietu (`docs/pakiet_raw/pzpn2026/validator`);
 werdykty muszą być takie same. Świadome różnice opisuje `KNOWN_TOLERANT` niżej.
 """
+
 import copy
 import json
 import random
@@ -11,7 +12,6 @@ import subprocess
 import sys
 
 import pytest
-
 from conftest import ROOT
 
 PKG = ROOT / "docs" / "pakiet_raw" / "pzpn2026"
@@ -30,15 +30,85 @@ from solver.output import feasible_result  # noqa: E402
 
 # Nazwy jak z API jury: polskie znaki, liczby jako napisy, spacje, napisy równe kodom reguł
 # i słowom JSON, znaki o nietypowej zamianie wielkości liter, „é” w dwóch zapisach Unicode.
-NAMES = ["Legia", "Polonia", "Wisła", "Lech", "Raków", "Jagiellonia", "Pogoń", "Górnik", "Śląsk", "Zagłębie",
-         "1", "007", "1.0", "FC Ąę", "Team 10", "x", "H1", "K23", "MIRROR", " a", "a ", "null", "true",
-         "İ", "ß", "é", "é", "Cracovia", "ŁKS", "Widzew"]
-FIELDS = ("tv_picks", "security_pairs", "home_forbidden", "home_required", "forbidden_match",
-          "separated_matches", "security_groups")
-JUNK = [None, True, False, 0, 1, -1, 2, 3, 1.0, 2.5, "", "x", "1", [], {}, [1], ["a", "b"], [[]], {"id": "q"},
-        10 ** 30, "H1", "K5", "in_season"]
-EXTRA_KEYS = ["mode", "played_rounds", "previous_schedule", "new_tv_picks", "max_breaks_per_team", "allow_byes",
-              "legs", "tv_picks", "security_groups", "top_matches", "max_streak"]
+NAMES = [
+    "Legia",
+    "Polonia",
+    "Wisła",
+    "Lech",
+    "Raków",
+    "Jagiellonia",
+    "Pogoń",
+    "Górnik",
+    "Śląsk",
+    "Zagłębie",
+    "1",
+    "007",
+    "1.0",
+    "FC Ąę",
+    "Team 10",
+    "x",
+    "H1",
+    "K23",
+    "MIRROR",
+    " a",
+    "a ",
+    "null",
+    "true",
+    "İ",
+    "ß",
+    "é",
+    "é",
+    "Cracovia",
+    "ŁKS",
+    "Widzew",
+]
+FIELDS = (
+    "tv_picks",
+    "security_pairs",
+    "home_forbidden",
+    "home_required",
+    "forbidden_match",
+    "separated_matches",
+    "security_groups",
+)
+JUNK = [
+    None,
+    True,
+    False,
+    0,
+    1,
+    -1,
+    2,
+    3,
+    1.0,
+    2.5,
+    "",
+    "x",
+    "1",
+    [],
+    {},
+    [1],
+    ["a", "b"],
+    [[]],
+    {"id": "q"},
+    10**30,
+    "H1",
+    "K5",
+    "in_season",
+]
+EXTRA_KEYS = [
+    "mode",
+    "played_rounds",
+    "previous_schedule",
+    "new_tv_picks",
+    "max_breaks_per_team",
+    "allow_byes",
+    "legs",
+    "tv_picks",
+    "security_groups",
+    "top_matches",
+    "max_streak",
+]
 
 # Świadoma różnica w jedną stronę: nasz parser przyjmuje część danych, które walidator jury odrzuca
 # (według karty jedynym błędem danych w testach jest nieparzysta liczba drużyn, a te przypadki
@@ -101,10 +171,15 @@ def random_league(rnd):
             p["home"] = None
         return p
 
-    if rnd.random() < 0.3 and legs == 1 and R >= 2:     # zmiana w sezonie (K23)
-        raw.update(legs=1, mode="in_season", played_rounds=rnd.randint(1, R - 1), max_streak=99,
-                   previous_schedule=[{"round": r, "home": h, "away": a} for r, h, a in round_robin(teams, 1)],
-                   scored=["K23"])
+    if rnd.random() < 0.3 and legs == 1 and R >= 2:  # zmiana w sezonie (K23)
+        raw.update(
+            legs=1,
+            mode="in_season",
+            played_rounds=rnd.randint(1, R - 1),
+            max_streak=99,
+            previous_schedule=[{"round": r, "home": h, "away": a} for r, h, a in round_robin(teams, 1)],
+            scored=["K23"],
+        )
         if rnd.random() < 0.7:
             raw["new_tv_picks"] = [tv_pick() for _ in range(rnd.randint(0, 2))]
         if rnd.random() < 0.5:
@@ -126,15 +201,17 @@ def random_league(rnd):
             b = pair()
         raw["separated_matches"] = [{"id": new_id("S"), "matches": [a, b], "min_gap": rnd.randint(1, 3)}]
     if rnd.random() < 0.4 and n >= 3:
-        raw["security_groups"] = [{"id": new_id("G"), "teams": rnd.sample(teams, rnd.randint(3, min(n, 5))),
-                                   "max_home": rnd.randint(0, 3)}]
+        raw["security_groups"] = [
+            {"id": new_id("G"), "teams": rnd.sample(teams, rnd.randint(3, min(n, 5))), "max_home": rnd.randint(0, 3)}
+        ]
     if rnd.random() < 0.3:
         raw["max_streak"] = rnd.randint(1, 5)
     if rnd.random() < 0.3:
         raw["max_breaks_per_team"] = rnd.randint(0, 4)
     if rnd.random() < 0.5:
-        raw["scored"] = rnd.sample(["K5", "K6", "K7", "K8", "K1", "K4", "K19", "K20", "K13", "K18", "ZZ"],
-                                   rnd.randint(0, 4))
+        raw["scored"] = rnd.sample(
+            ["K5", "K6", "K7", "K8", "K1", "K4", "K19", "K20", "K13", "K18", "ZZ"], rnd.randint(0, 4)
+        )
     if rnd.random() < 0.2:
         raw["top_matches"] = [pair()]
     if rnd.random() < 0.2:
@@ -195,9 +272,17 @@ def outside_jury_tests(raw):
 
 def summary(inst):
     out = {f: json.dumps(getattr(inst, f), sort_keys=True, default=list) for f in FIELDS}
-    out.update(teams=inst.teams, legs=inst.legs, allow_byes=inst.allow_byes, max_streak=inst.max_streak,
-               max_breaks_per_team=inst.max_breaks_per_team, played_rounds=inst.played_rounds,
-               previous=sorted(inst.previous), scored=inst.scored, num_rounds=inst.num_rounds)
+    out.update(
+        teams=inst.teams,
+        legs=inst.legs,
+        allow_byes=inst.allow_byes,
+        max_streak=inst.max_streak,
+        max_breaks_per_team=inst.max_breaks_per_team,
+        played_rounds=inst.played_rounds,
+        previous=sorted(inst.previous),
+        scored=inst.scored,
+        num_rounds=inst.num_rounds,
+    )
     return out
 
 
@@ -233,7 +318,7 @@ def spoil(sched, teams, R, rnd):
     return s
 
 
-# ============================================================================ parser
+# Parser
 def test_valid_data_is_parsed_like_the_jury_validator():
     rnd = random.Random(20261212)
     for _ in range(600):
@@ -253,12 +338,12 @@ def test_broken_data_never_crashes_and_valid_data_is_never_rejected():
         for _ in range(rnd.randint(1, 3)):
             raw = mutate(raw, rnd)
             jury = jury_parse(copy.deepcopy(raw))
-            inst, why = ours(raw)                      # każdy wyjątek poza InvalidInput oblewa test
+            inst, why = ours(raw)  # każdy wyjątek poza InvalidInput oblewa test
             if jury.valid and not outside_jury_tests(raw):
                 assert inst is not None, f"INVALID_INPUT dla danych poprawnych według jury: {why}\n{raw}"
                 assert summary(inst) == summary(jury), raw
             rejected_by_both += inst is None and not jury.valid
-    assert rejected_by_both > 300                      # test naprawdę psuje dane
+    assert rejected_by_both > 300  # test naprawdę psuje dane
 
 
 def test_odd_number_of_teams_is_the_same_error_for_both():
@@ -270,15 +355,18 @@ def test_odd_number_of_teams_is_the_same_error_for_both():
         assert jury_parse(raw).valid and ours(raw)[0] is not None
 
 
-@pytest.mark.parametrize("field, item", [
-    ("tv_picks", {"id": "A", "round": 1, "teams": [["Legia"], "Lech"]}),
-    ("tv_picks", {"id": "A", "round": 1, "teams": ["Legia", "Lech"], "home": {"x": 1}}),
-    ("security_pairs", {"id": "A", "teams": ["Legia", {}]}),
-    ("home_forbidden", {"id": "A", "team": ["Legia"], "rounds": [1]}),
-    ("home_required", {"id": "A", "team": "Legia", "rounds": [[1]]}),
-    ("security_groups", {"id": "A", "teams": ["Legia", "Lech", ["Wisla"]], "max_home": 1}),
-    ("security_groups", {"id": "A", "teams": ["Legia", "Lech", {}], "max_home": 1}),
-])
+@pytest.mark.parametrize(
+    "field, item",
+    [
+        ("tv_picks", {"id": "A", "round": 1, "teams": [["Legia"], "Lech"]}),
+        ("tv_picks", {"id": "A", "round": 1, "teams": ["Legia", "Lech"], "home": {"x": 1}}),
+        ("security_pairs", {"id": "A", "teams": ["Legia", {}]}),
+        ("home_forbidden", {"id": "A", "team": ["Legia"], "rounds": [1]}),
+        ("home_required", {"id": "A", "team": "Legia", "rounds": [[1]]}),
+        ("security_groups", {"id": "A", "teams": ["Legia", "Lech", ["Wisla"]], "max_home": 1}),
+        ("security_groups", {"id": "A", "teams": ["Legia", "Lech", {}], "max_home": 1}),
+    ],
+)
 def test_nested_junk_instead_of_a_team_is_invalid_input_not_a_crash(field, item):
     raw = {"teams": ["Legia", "Lech", "Wisla", "Rakow"], field: [item]}
     assert not jury_parse(copy.deepcopy(raw)).valid
@@ -291,14 +379,30 @@ def test_input_file_with_bom_is_read(tmp_path):
     inp, out = tmp_path / "data.json", tmp_path / "result.json"
     raw = {"teams": ["Śląsk", "Łódź", "1", "007"], "legs": 1}
     inp.write_bytes(b"\xef\xbb\xbf" + json.dumps(raw, ensure_ascii=False).encode("utf-8"))
-    subprocess.run([sys.executable, "-m", "solver", "--input", str(inp), "--output", str(out),
-                    "--time-limit", "5", "--workers", "2"], cwd=ROOT, check=True, capture_output=True)
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "solver",
+            "--input",
+            str(inp),
+            "--output",
+            str(out),
+            "--time-limit",
+            "5",
+            "--workers",
+            "2",
+        ],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+    )
     res = json.loads(out.read_text(encoding="utf-8"))
     assert res["status"] == "FEASIBLE", res
     assert not parse_result(res, jury_parse(raw)).errors
 
 
-# ============================================================================ sprawdzacz i wynik
+# Sprawdzacz i wynik
 def test_schedule_verdicts_and_output_format_match_the_jury_validator():
     rnd = random.Random(99)
     seen = {"ok": 0, "bad": 0}
@@ -317,7 +421,7 @@ def test_schedule_verdicts_and_output_format_match_the_jury_validator():
             season = Schedule(jury, parsed.matches)
             theirs, mine = jury_violations(season), hard_violations(inst, sched)
             assert bool(theirs) == bool(mine), (raw, sched, theirs, mine)
-            if "H2" not in codes(theirs):      # przy złamanym H2 „u siebie/na wyjeździe” nie jest jednoznaczne
+            if "H2" not in codes(theirs):  # przy złamanym H2 „u siebie/na wyjeździe” nie jest jednoznaczne
                 assert codes(theirs) == codes(mine), (raw, sched, theirs, mine)
             seen["bad" if theirs else "ok"] += 1
             if theirs:
@@ -334,8 +438,15 @@ def test_changed_played_round_is_a_violation_in_season():
     """K23: mecz z rozegranej kolejki zagrany inaczej niż w poprzednim terminarzu to złamany warunek twardy."""
     teams = ["A", "B", "C", "D"]
     prev = round_robin(teams, 1)
-    raw = {"teams": teams, "legs": 1, "mode": "in_season", "played_rounds": 1, "scored": ["K23"],
-           "max_streak": 9, "previous_schedule": [{"round": r, "home": h, "away": a} for r, h, a in prev]}
+    raw = {
+        "teams": teams,
+        "legs": 1,
+        "mode": "in_season",
+        "played_rounds": 1,
+        "scored": ["K23"],
+        "max_streak": 9,
+        "previous_schedule": [{"round": r, "home": h, "away": a} for r, h, a in prev],
+    }
     inst, jury = parse_instance(raw), jury_parse(copy.deepcopy(raw))
     assert jury.valid and not hard_violations(inst, prev)
     flip_played = [(r, a, h) if (r, h, a) == prev[0] else (r, h, a) for r, h, a in prev]

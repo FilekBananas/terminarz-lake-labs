@@ -13,6 +13,7 @@ Każdy przypadek:
 Program uruchamiamy jak jury (`python -m solver`, limit czasu z karty) i sprawdzamy wynik
 walidatorem jury z pakietu. Błędne przypadki zapisujemy do fuzz_failures/ (dane + wynik + opis).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -27,15 +28,56 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "docs" / "pakiet_raw" / "pzpn2026"))
-from solver.api import solve_dict  # noqa: E402
 from validator.io import validate_files  # noqa: E402  walidator jury
 
-NAMES = ["Legia", "Polonia", "Wisła", "Lech", "Raków", "Jagiellonia", "Pogoń", "Górnik", "Śląsk", "Zagłębie",
-         "Cracovia", "ŁKS", "Widzew", "Piast", "Ruch", "Korona", "Stal", "Motor", "Lechia", "Arka", "Warta",
-         "Odra", "Znicz", "Resovia", "Stomil", "Miedź", "Termalica", "Puszcza", "Radomiak", "Chrobry",
-         "1", "007", "FC Ąę", "Team 10", "x"]
-FIELDS = ("tv_picks", "security_pairs", "home_forbidden", "home_required", "forbidden_match",
-          "separated_matches", "security_groups")
+from solver.api import solve_dict  # noqa: E402
+
+NAMES = [
+    "Legia",
+    "Polonia",
+    "Wisła",
+    "Lech",
+    "Raków",
+    "Jagiellonia",
+    "Pogoń",
+    "Górnik",
+    "Śląsk",
+    "Zagłębie",
+    "Cracovia",
+    "ŁKS",
+    "Widzew",
+    "Piast",
+    "Ruch",
+    "Korona",
+    "Stal",
+    "Motor",
+    "Lechia",
+    "Arka",
+    "Warta",
+    "Odra",
+    "Znicz",
+    "Resovia",
+    "Stomil",
+    "Miedź",
+    "Termalica",
+    "Puszcza",
+    "Radomiak",
+    "Chrobry",
+    "1",
+    "007",
+    "FC Ąę",
+    "Team 10",
+    "x",
+]
+FIELDS = (
+    "tv_picks",
+    "security_pairs",
+    "home_forbidden",
+    "home_required",
+    "forbidden_match",
+    "separated_matches",
+    "security_groups",
+)
 
 
 def rid(rnd, prefix):
@@ -92,8 +134,13 @@ def planted(rnd, n, legs):
     raw["security_pairs"] = pairs
     if rnd.random() < 0.5:
         g = rnd.sample(teams, 3)
-        raw["security_groups"] = [{"id": new_id("G"), "teams": g,
-                                   "max_home": max(sum(venue[t].get(r) == "H" for t in g) for r in range(1, R + 1))}]
+        raw["security_groups"] = [
+            {
+                "id": new_id("G"),
+                "teams": g,
+                "max_home": max(sum(venue[t].get(r) == "H" for t in g) for r in range(1, R + 1)),
+            }
+        ]
     if rnd.random() < 0.5:
         t = rnd.choice(teams)
         away = [r for r in range(1, R + 1) if venue[t].get(r) != "H"]
@@ -105,14 +152,17 @@ def planted(rnd, n, legs):
     if rnd.random() < 0.4:
         a, b = rnd.sample(teams, 2)
         notmeet = [r for r in range(1, R + 1) if r not in meet[frozenset((a, b))]]
-        raw["forbidden_match"] = [{"id": new_id("M"), "teams": [a, b], "rounds": rnd.sample(notmeet, min(3, len(notmeet)))}]
+        raw["forbidden_match"] = [
+            {"id": new_id("M"), "teams": [a, b], "rounds": rnd.sample(notmeet, min(3, len(notmeet)))}
+        ]
     if rnd.random() < 0.3:
         (a, b), (c, d) = rnd.sample(teams, 2), rnd.sample(teams, 2)
         if {a, b} != {c, d}:
             gap = min(abs(x - y) for x in meet[frozenset((a, b))] for y in meet[frozenset((c, d))])
             if gap >= 1:
-                raw["separated_matches"] = [{"id": new_id("R"), "matches": [[a, b], [c, d]],
-                                             "min_gap": rnd.randint(1, gap)}]
+                raw["separated_matches"] = [
+                    {"id": new_id("R"), "matches": [[a, b], [c, d]], "min_gap": rnd.randint(1, gap)}
+                ]
     # rzadkie warunki, zgodne z podłożonym terminarzem
     runs = {}
     for t in teams:
@@ -131,10 +181,15 @@ def planted(rnd, n, legs):
         raw["home_required"] = [{"id": new_id("N"), "team": t, "rounds": rnd.sample(home, min(4, len(home)))}]
     if rnd.random() < 0.2 and n >= 8:
         g = rnd.sample(teams, 4)
-        raw.setdefault("security_groups", []).append({"id": new_id("G"), "teams": g,
-            "max_home": max(sum(venue[t].get(r) == "H" for t in g) for r in range(1, R + 1))})
+        raw.setdefault("security_groups", []).append(
+            {
+                "id": new_id("G"),
+                "teams": g,
+                "max_home": max(sum(venue[t].get(r) == "H" for t in g) for r in range(1, R + 1)),
+            }
+        )
     if rnd.random() < 0.2:
-        raw["top_matches"] = [rnd.sample(teams, 2)]          # pole spoza naszego zakresu: ma być pominięte
+        raw["top_matches"] = [rnd.sample(teams, 2)]  # pole spoza naszego zakresu: ma być pominięte
         raw["unknown_field"] = {"x": [1, 2, 3]}
     scored = []
     if n == 8:
@@ -148,7 +203,7 @@ def planted(rnd, n, legs):
     elif odd:
         scored = ["K4"]
     raw["scored"] = scored
-    for f in FIELDS:                         # pomieszana kolejność list
+    for f in FIELDS:  # pomieszana kolejność list
         if f in raw:
             rnd.shuffle(raw[f])
     return raw, "FEASIBLE"
@@ -168,9 +223,16 @@ def planted_in_season(rnd, n):
     picks = []
     for k, (_, h, a) in enumerate(rnd.sample(later, 3)):
         picks.append({"id": f"X{k}", "round": rnd.randint(played + 1, R), "teams": [h, a]})
-    raw2 = {"teams": teams, "legs": 1, "allow_byes": odd, "mode": "in_season", "played_rounds": played,
-            "previous_schedule": [{"round": r, "home": h, "away": a} for r, h, a in s1],
-            "tv_picks": picks, "scored": []}
+    raw2 = {
+        "teams": teams,
+        "legs": 1,
+        "allow_byes": odd,
+        "mode": "in_season",
+        "played_rounds": played,
+        "previous_schedule": [{"round": r, "home": h, "away": a} for r, h, a in s1],
+        "tv_picks": picks,
+        "scored": [],
+    }
     res2 = solve_dict(raw2, time_limit=10, workers=2)
     if res2["status"] != "FEASIBLE":
         return None
@@ -182,15 +244,28 @@ def planted_in_season(rnd, n):
     new_pick = {"id": "NTV1", "round": r, "teams": rnd.sample([h, a], 2), "home": h}
     venue2 = {(t, rr): v for rr, hh, aa in s2 for t, v in ((hh, "H"), (aa, "A"))}
     venue1 = {(t, rr): v for rr, hh, aa in s1 for t, v in ((hh, "H"), (aa, "A"))}
-    cand = [(t, rr) for t in teams for rr in range(played + 1, R + 1)
-            if venue1.get((t, rr)) == "H" and venue2.get((t, rr)) != "H"]
+    cand = [
+        (t, rr)
+        for t in teams
+        for rr in range(played + 1, R + 1)
+        if venue1.get((t, rr)) == "H" and venue2.get((t, rr)) != "H"
+    ]
     closures = []
     if cand:
         t, rr = rnd.choice(cand)
         closures = [{"id": "Z1", "team": t, "rounds": [rr]}]
-    raw = {"schema_version": "1.0", "teams": teams, "legs": 1, "mode": "in_season", "played_rounds": played,
-           "previous_schedule": [{"round": r, "home": h, "away": a} for r, h, a in s1],
-           "tv_picks": [], "new_tv_picks": [new_pick], "home_forbidden": closures, "scored": ["K23"]}
+    raw = {
+        "schema_version": "1.0",
+        "teams": teams,
+        "legs": 1,
+        "mode": "in_season",
+        "played_rounds": played,
+        "previous_schedule": [{"round": r, "home": h, "away": a} for r, h, a in s1],
+        "tv_picks": [],
+        "new_tv_picks": [new_pick],
+        "home_forbidden": closures,
+        "scored": ["K23"],
+    }
     if odd:
         raw["allow_byes"] = True
     return raw, len(set(s1) - set(s2))
@@ -201,7 +276,7 @@ def tight(rnd, n, legs=1):
     teams = rnd.sample(NAMES, n)
     odd = n % 2 == 1
     R = legs * (n if odd else n - 1)
-    pairs = [(a, b) for i, a in enumerate(teams) for b in teams[i + 1:]]
+    pairs = [(a, b) for i, a in enumerate(teams) for b in teams[i + 1 :]]
     picks = []
     for k, (a, b) in enumerate(rnd.sample(pairs, rnd.randint(max(4, n - 2), 2 * n - 2))):
         p = {"id": f"TV{k}", "round": rnd.randint(1, R), "teams": [a, b]}
@@ -209,9 +284,13 @@ def tight(rnd, n, legs=1):
             p["home"] = rnd.choice([a, b])
         picks.append(p)
     s = rnd.sample(teams, 4)
-    raw = {"teams": teams, "legs": legs, "tv_picks": picks,
-           "security_pairs": [{"id": "B1", "teams": s[:2]}, {"id": "B2", "teams": s[2:]}],
-           "scored": ["K19", "K20"] if n == 8 else []}
+    raw = {
+        "teams": teams,
+        "legs": legs,
+        "tv_picks": picks,
+        "security_pairs": [{"id": "B1", "teams": s[:2]}, {"id": "B2", "teams": s[2:]}],
+        "scored": ["K19", "K20"] if n == 8 else [],
+    }
     if odd:
         raw["allow_byes"] = True
     if rnd.random() < 0.3:
@@ -222,7 +301,9 @@ def tight(rnd, n, legs=1):
 def metamorphic(raw: dict, rnd) -> dict:
     """Ta sama liga: inne nazwy drużyn i identyfikatory, pomieszane listy i pary."""
     teams = raw["teams"]
-    new_names = [f"{rnd.choice(['FC', 'KS', 'MKS', 'Zagłębie', 'Ł'])} {k}{rnd.choice('ąęśćź')}" for k in range(len(teams))]
+    new_names = [
+        f"{rnd.choice(['FC', 'KS', 'MKS', 'Zagłębie', 'Ł'])} {k}{rnd.choice('ąęśćź')}" for k in range(len(teams))
+    ]
     ren = dict(zip(teams, new_names))
     ids = {}
 
@@ -263,8 +344,12 @@ def run_case(raw, workdir: Path):
     limit = card_limit(raw)
     t = time.time()
     try:
-        subprocess.run([sys.executable, "-m", "solver", "--input", str(inp), "--output", str(out)],
-                       cwd=ROOT, capture_output=True, timeout=limit + 1)
+        subprocess.run(
+            [sys.executable, "-m", "solver", "--input", str(inp), "--output", str(out)],
+            cwd=ROOT,
+            capture_output=True,
+            timeout=limit + 1,
+        )
     except subprocess.TimeoutExpired:
         pass
     return inp, out, time.time() - t, limit
@@ -283,7 +368,9 @@ def check(raw, expected, inp, out, dt, limit):
     rep = validate_files(str(inp), str(out), None)
     status = rep["reported_status"]
     if expected == "INVALID_INPUT":
-        return (problems if status == "INVALID_INPUT" else problems + [f"oczekiwano INVALID_INPUT, jest {status}"]), status
+        return (
+            problems if status == "INVALID_INPUT" else problems + [f"oczekiwano INVALID_INPUT, jest {status}"]
+        ), status
     if expected == "FEASIBLE" and status != "FEASIBLE":
         problems.append(f"FAŁSZYWY STATUS {status}: test ma rozwiązanie (podłożone)")
     if status == "FEASIBLE" and rep["verdict"] != "PASS":
@@ -325,8 +412,10 @@ def main_k23(args):
                 fail_dir = ROOT / "fuzz_failures"
                 fail_dir.mkdir(exist_ok=True)
                 (fail_dir / f"k23_{seed}.input.json").write_text(json.dumps(raw, ensure_ascii=False, indent=1))
-            print(f"[{k:3d}] seed={seed} K23 {n}d  {rep['verdict']}  zmian={ch}  podłożone={bound}  "
-                  f"{dt:4.1f}s {tag}", flush=True)
+            print(
+                f"[{k:3d}] seed={seed} K23 {n}d  {rep['verdict']}  zmian={ch}  podłożone={bound}  {dt:4.1f}s {tag}",
+                flush=True,
+            )
     print(f"\nK23: przypadków {args.count}, gorzej niż podłożone: {worse}")
     return 1 if worse else 0
 
@@ -384,8 +473,9 @@ def main():
                 kind += " +bliźniak"
             stats[status] = stats.get(status, 0) + 1
             tag = "OK " if not problems else "BŁĄD"
-            print(f"[{k:3d}] seed={seed} {kind:18s} {str(status):18s} {dt:5.1f}s {tag} {' | '.join(problems)}",
-                  flush=True)
+            print(
+                f"[{k:3d}] seed={seed} {kind:18s} {str(status):18s} {dt:5.1f}s {tag} {' | '.join(problems)}", flush=True
+            )
             if problems:
                 n_fail += 1
                 fail_dir.mkdir(exist_ok=True)

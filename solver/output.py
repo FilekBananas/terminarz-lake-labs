@@ -1,4 +1,5 @@
 """Wynik programu: format JSON z karty zadania i bezpieczny (atomowy) zapis pliku."""
+
 from __future__ import annotations
 
 import json
@@ -26,7 +27,7 @@ class Writer:
             os.makedirs(self.dir, exist_ok=True)
             fd, tmp = tempfile.mkstemp(dir=self.dir, prefix=".result-", suffix=".tmp")
         except OSError:
-            with open(self.path, "w", encoding="utf-8") as f:   # ostateczność: zapis nieatomowy
+            with open(self.path, "w", encoding="utf-8") as f:  # ostateczność: zapis nieatomowy
                 f.write(data)
             return
         try:
@@ -51,8 +52,12 @@ def count_breaks(inst: Instance, matches) -> int:
     for r, h, a in matches:
         venue[h][r] = "H"
         venue[a][r] = "A"
-    return sum(1 for t in inst.teams for r in range(2, inst.num_rounds + 1)
-               if venue[t][r] is not None and venue[t][r] == venue[t][r - 1])
+    return sum(
+        1
+        for t in inst.teams
+        for r in range(2, inst.num_rounds + 1)
+        if venue[t][r] is not None and venue[t][r] == venue[t][r - 1]
+    )
 
 
 def feasible_result(inst: Instance, matches) -> dict:

@@ -7,6 +7,7 @@
 
 Klucz można też zapisać w pliku .api_key (nie trafia do repozytorium).
 """
+
 import json
 import os
 import subprocess
@@ -33,8 +34,12 @@ def api_key() -> str:
 
 def call(path: str, method: str = "GET", body: bytes | None = None) -> dict:
     for attempt in range(8):
-        req = urllib.request.Request(f"{URL}{path}", data=body, method=method,
-                                     headers={"X-API-Key": api_key(), "Content-Type": "application/json"})
+        req = urllib.request.Request(
+            f"{URL}{path}",
+            data=body,
+            method=method,
+            headers={"X-API-Key": api_key(), "Content-Type": "application/json"},
+        )
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
                 return json.loads(r.read().decode("utf-8"))
@@ -42,7 +47,7 @@ def call(path: str, method: str = "GET", body: bytes | None = None) -> dict:
             if e.code == 429:  # limit zapytań: czekamy tyle, ile każe serwer
                 time.sleep(float(e.headers.get("Retry-After", 2)))
                 continue
-            raise SystemExit(f"HTTP {e.code} {path}: {e.read().decode('utf-8', 'replace')}")
+            raise SystemExit(f"HTTP {e.code} {path}: {e.read().decode('utf-8', 'replace')}") from e
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:  # sieć na sali bywa kapryśna
             print(f"      sieć: {e}; ponawiam", file=sys.stderr)
             time.sleep(2 + 2 * attempt)
@@ -58,15 +63,21 @@ def run_once(kind: str, test: str | None = None) -> dict:
         inp.write_text(json.dumps(task["data"], ensure_ascii=False), encoding="utf-8")
         ttl = float(task["ttl_seconds"])
         try:
-            subprocess.run([sys.executable, "-m", "solver", "--input", str(inp), "--output", str(out)],
-                           cwd=ROOT, timeout=max(1.0, ttl - 1.5), capture_output=True)
+            subprocess.run(
+                [sys.executable, "-m", "solver", "--input", str(inp), "--output", str(out)],
+                cwd=ROOT,
+                timeout=max(1.0, ttl - 1.5),
+                capture_output=True,
+            )
         except subprocess.TimeoutExpired:
             pass
         body = out.read_bytes() if out.exists() else b""
     rep = call(f"/result?token={urllib.parse.quote(task['token'])}", "POST", body)
     conds = " ".join(f"{k}={v.get('score')}" for k, v in rep.get("conditions", {}).items())
-    print(f"{kind:5s} {task['test']:12s} {rep['verdict']:5s} {time.time() - t0:5.1f}s "
-          f"breaks={rep.get('breaks')} {conds} {rep.get('summary', '')}")
+    print(
+        f"{kind:5s} {task['test']:12s} {rep['verdict']:5s} {time.time() - t0:5.1f}s "
+        f"breaks={rep.get('breaks')} {conds} {rep.get('summary', '')}"
+    )
     for e in rep.get("errors", [])[:5]:
         print("      ", e)
     return rep
@@ -80,8 +91,8 @@ def main(argv):
     if "--repeat" in argv:
         k = argv.index("--repeat")
         repeat = int(argv[k + 1])
-        argv = argv[:k] + argv[k + 2:]
-    if argv and argv[0] == "sweep":   # każdy nazwany test z puli: <rodzaj>_p01..pNN
+        argv = argv[:k] + argv[k + 2 :]
+    if argv and argv[0] == "sweep":  # każdy nazwany test z puli: <rodzaj>_p01..pNN
         kinds = call("/kinds")
         wanted = [a for a in argv[1:] if not a.startswith("--")] or list(kinds)
         done = {} if "--fresh" in sys.argv else call("/status").get("tests", {})  # --fresh: bez pomijania

@@ -6,6 +6,7 @@ na pozycjach tablicy (mały model: N×N zmiennych), która spełnia wybory telew
 i pozostałe warunki twarde. Sprawdzamy kilka wariantów tablicy (odwrócona kolejność kolejek,
 zamienieni gospodarze). Wynik służy jako pierwsze rozwiązanie i podpowiedź dla pełnego modelu.
 """
+
 from __future__ import annotations
 
 import time
@@ -37,7 +38,7 @@ def _build(inst, opp, host, relax: bool = False):
     n, m = inst.n, (inst.n + 1 if inst.n % 2 else inst.n)
     L = m - 1
     R = inst.num_rounds
-    D = m - 1 if inst.n % 2 else None          # drużyna-widmo zawsze na pozycji stałej
+    D = m - 1 if inst.n % 2 else None  # drużyna-widmo zawsze na pozycji stałej
     idx = {t: k for k, t in enumerate(inst.teams)}
     mirrored = inst.legs == 2
     md = cp_model.CpModel()
@@ -63,13 +64,12 @@ def _build(inst, opp, host, relax: bool = False):
     for s in slots:
         md.AddExactlyOne(y[t, s] for t in range(n))
 
-    def r0f(r):                       # kolejka sezonu -> (kolejka tablicy, zamiana gospodarzy)
+    def r0f(r):  # kolejka sezonu -> (kolejka tablicy, zamiana gospodarzy)
         return (r - L, True) if r >= L else (r, False)
 
     def home(t, r):
         r0, flip = r0f(r)
-        return sum(y[t, s] * ((1 - host[s][r0]) if flip else host[s][r0])
-                   for s in slots if opp[s][r0] != D)
+        return sum(y[t, s] * ((1 - host[s][r0]) if flip else host[s][r0]) for s in slots if opp[s][r0] != D)
 
     def plays(t, r):
         r0, _ = r0f(r)

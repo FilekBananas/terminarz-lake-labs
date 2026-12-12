@@ -5,6 +5,7 @@ jaki występuje w testach, to nieparzysta liczba drużyn bez `allow_byes`; wtedy
 `InvalidInput`, a program zwraca INVALID_INPUT. Pozostałe kontrole chronią przed
 oczywiście uszkodzonymi danymi.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -48,7 +49,7 @@ class Instance:
     separated_matches: list[dict] = field(default_factory=list)
     security_groups: list[dict] = field(default_factory=list)
 
-    # ---------------------------------------------------------------- wymiary ligi
+    # Wymiary ligi
     @property
     def n(self) -> int:
         return len(self.teams)
@@ -80,7 +81,7 @@ class Instance:
         return [(f, item) for f in CONDITION_FIELDS for item in getattr(self, f)]
 
 
-# ==================================================================== parser
+# Parser
 def _is_int(x: Any) -> bool:
     return isinstance(x, int) and not isinstance(x, bool)
 
@@ -143,7 +144,7 @@ class _Parser:
         self.ids: set[str] = set()
 
     def team(self, t: Any) -> str:
-        if not isinstance(t, str) or t not in self.team_set:   # nie-napis (np. lista) nie jest nazwą drużyny
+        if not isinstance(t, str) or t not in self.team_set:  # nie-napis (np. lista) nie jest nazwą drużyny
             raise InvalidInput(f"unknown team {t!r}")
         return t
 

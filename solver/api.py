@@ -1,9 +1,10 @@
 """Rozwiązywanie w procesie (dla aplikacji operatora i testów): dane jako dict, wynik jako dict."""
+
 from __future__ import annotations
 
 import time
 
-from .instance import InvalidInput, Instance, parse_instance
+from .instance import Instance, InvalidInput, parse_instance
 
 
 class MemoryWriter:
@@ -50,12 +51,14 @@ def _rounds(rs) -> str:
 def solve_dict(raw: dict, time_limit: float = 10.0, workers: int = 8) -> dict:
     """Rozwiązuje test i dokłada informacje dla operatora (opisy konfliktu, macierz dom–wyjazd)."""
     from .attractiveness import expand
+
     raw = expand(raw)
     try:
         inst = parse_instance(raw)
     except InvalidInput as e:
         return {"status": "INVALID_INPUT", "reason": str(e)}
     from .engine import solve
+
     w = MemoryWriter()
     t0 = time.monotonic()
     solve(inst, w, t0 + time_limit, workers=workers)
@@ -74,12 +77,11 @@ def home_away_matrix(inst: Instance, matches: list[dict]) -> dict:
     for m in matches:
         grid[m["home"]][m["round"] - 1] = "H"
         grid[m["away"]][m["round"] - 1] = "A"
-    breaks = {t: sum(1 for r in range(1, inst.num_rounds) if v[r] != "-" and v[r] == v[r - 1])
-              for t, v in grid.items()}
+    breaks = {t: sum(1 for r in range(1, inst.num_rounds) if v[r] != "-" and v[r] == v[r - 1]) for t, v in grid.items()}
     return {"grid": grid, "breaks": breaks}
 
 
-# ====================================================================== funkcje dla operatora
+# Funkcje dla operatora
 REMOVABLE_FIELDS = ("tv_picks", "security_pairs")  # K21: usuwać można tylko te warunki
 
 
@@ -88,9 +90,10 @@ def repair_dict(raw: dict, time_limit: float = 10.0, workers: int = 8) -> dict:
     żeby terminarz istniał, razem z tym terminarzem."""
     from ortools.sat.python import cp_model
 
-    from .output import feasible_result
     from .attractiveness import expand
+    from .output import feasible_result
     from .rules import build
+
     raw = expand(raw)
     try:
         inst = parse_instance(raw)
@@ -113,14 +116,20 @@ def repair_dict(raw: dict, time_limit: float = 10.0, workers: int = 8) -> dict:
         broken = _broken(inst, matches)
         removed = [c for c in removable if c in broken]
         res = feasible_result(inst, matches)
-        res.update(status="REPAIRED", remove=removed, optimal=st == cp_model.OPTIMAL,
-                   remove_details=[{"id": c, "text": describe(inst, c)} for c in removed])
+        res.update(
+            status="REPAIRED",
+            remove=removed,
+            optimal=st == cp_model.OPTIMAL,
+            remove_details=[{"id": c, "text": describe(inst, c)} for c in removed],
+        )
         res["home_away"] = home_away_matrix(inst, res["matches"])
         return res
     if st == cp_model.INFEASIBLE:
-        return {"status": "NO_REPAIR",
-                "reason": "Nawet bez wszystkich wyborów telewizji i par bezpieczeństwa terminarz nie istnieje: "
-                          "sprzeczne są inne warunki (zakazy, nakazy, grupy, odstępy albo limit serii)."}
+        return {
+            "status": "NO_REPAIR",
+            "reason": "Nawet bez wszystkich wyborów telewizji i par bezpieczeństwa terminarz nie istnieje: "
+            "sprzeczne są inne warunki (zakazy, nakazy, grupy, odstępy albo limit serii).",
+        }
     return {"status": "UNKNOWN", "reason": "Nie znaleziono naprawy w limicie czasu."}
 
 
@@ -131,8 +140,13 @@ def _broken(inst: Instance, matches) -> set[str]:
     for p in inst.tv_picks:
         a, b = p["teams"]
         r = p["round"]
-        ok = host.get((r, a)) == b if p["home"] == a else host.get((r, b)) == a if p["home"] == b \
+        ok = (
+            host.get((r, a)) == b
+            if p["home"] == a
+            else host.get((r, b)) == a
+            if p["home"] == b
             else host.get((r, a)) == b or host.get((r, b)) == a
+        )
         if not ok:
             out.add(p["id"])
     for sp in inst.security_pairs:
@@ -149,6 +163,7 @@ def tv_slots_dict(raw: dict, teams: list[str], time_limit: float = 15.0, workers
 
     from .attractiveness import expand
     from .rules import build
+
     raw = expand(raw)
     try:
         inst = parse_instance(raw)
@@ -162,8 +177,11 @@ def tv_slots_dict(raw: dict, teams: list[str], time_limit: float = 15.0, workers
     ia, ib = lm.idx[a], lm.idx[b]
     # Wybór „A–B w kolejce r u gospodarza h” to jedna zmienna modelu. Przy lustrze kolejka wiosenna
     # u A i jesienna u B to ta sama zmienna, więc każdą sprawdzamy raz.
-    var_of = {(r + 1, inst.teams[host]): lm.host_expr(host, guest, r)
-              for r in range(lm.R) for host, guest in ((ia, ib), (ib, ia))}
+    var_of = {
+        (r + 1, inst.teams[host]): lm.host_expr(host, guest, r)
+        for r in range(lm.R)
+        for host, guest in ((ia, ib), (ib, ia))
+    }
     by_index = {v.Index(): v for v in var_of.values()}
     verdict: dict[int, bool] = {}
 
@@ -215,5 +233,9 @@ def tv_slots_dict(raw: dict, teams: list[str], time_limit: float = 15.0, workers
     for (r, host), v in var_of.items():
         slots.setdefault(r, {})[host] = verdict.get(v.Index())
     rows = [{"round": r, "home": {a: slots[r][a], b: slots[r][b]}} for r in sorted(slots)]
-    return {"status": "OK", "teams": [a, b], "rounds": rows,
-            "legend": "true = można, false = nie da się, null = nie rozstrzygnięto w limicie czasu"}
+    return {
+        "status": "OK",
+        "teams": [a, b],
+        "rounds": rows,
+        "legend": "true = można, false = nie da się, null = nie rozstrzygnięto w limicie czasu",
+    }

@@ -158,6 +158,15 @@ Tester losowy bez nadzoru: `tools/fuzz_service.sh start` uruchamia odłączony p
 sprawdza losowe ligi walidatorem jury. Log trafia do `fuzz_continuous.log`, błędne przypadki do `fuzz_failures/`,
 a przy błędzie pojawia się powiadomienie macOS. Pozostałe polecenia: `status` i `stop`; plik `FUZZ_STOP` wstrzymuje testy.
 
+## Styl kodu
+
+Jeden styl w całym repozytorium (konfiguracja w `pyproject.toml`): formatowanie i lint narzędziem `ruff`.
+
+```sh
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/ruff check . && .venv/bin/ruff format --check .
+```
+
 ## Sprawdzanie w API jury
 
 ```bash

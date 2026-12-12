@@ -5,11 +5,12 @@ Przykłady wykrytych błędów: wykrywanie naruszeń pomijało minimalny odstęp
 naprawa w samych sąsiednich kolejkach dawała w K23_02 od 11 do 19 zmian zależnie od obciążenia
 maszyny (optimum to 10).
 """
+
 import time
 
 import pytest
-
 from conftest import public, solve, violations
+
 from solver.engine import _dirty_rounds
 from solver.instance import parse_instance
 
@@ -21,8 +22,15 @@ def _matches(res) -> set:
 
 
 def _in_season(prev: set, teams, played=3, **extra) -> dict:
-    raw = {"teams": list(teams), "legs": 1, "mode": "in_season", "played_rounds": played, "scored": ["K23"],
-           "previous_schedule": [{"round": r, "home": h, "away": a} for r, h, a in sorted(prev)], **extra}
+    raw = {
+        "teams": list(teams),
+        "legs": 1,
+        "mode": "in_season",
+        "played_rounds": played,
+        "scored": ["K23"],
+        "previous_schedule": [{"round": r, "home": h, "away": a} for r, h, a in sorted(prev)],
+        **extra,
+    }
     if len(teams) % 2:
         raw["allow_byes"] = True
     return raw
@@ -62,8 +70,9 @@ def test_played_rounds_and_byes_stay_with_odd_league(season9):
     played = 4
     r, h, a = _home_game(season9, played)
     target = next(x for x in range(played + 1, 10) if x != r)
-    raw = _in_season(season9, TEAMS9, played=played,
-                     new_tv_picks=[{"id": "TV9", "round": target, "teams": [a, h], "home": a}])
+    raw = _in_season(
+        season9, TEAMS9, played=played, new_tv_picks=[{"id": "TV9", "round": target, "teams": [a, h], "home": a}]
+    )
     res = solve(raw, time_limit=10)
     assert res["status"] == "FEASIBLE" and not violations(raw, res)
     new = _matches(res)
@@ -71,8 +80,8 @@ def test_played_rounds_and_byes_stay_with_odd_league(season9):
     assert (target, a, h) in new
 
     def byes(ms):
-        return {(r, t) for r in range(1, played + 1) for t in TEAMS9
-                if not any(m[0] == r and t in m[1:] for m in ms)}
+        return {(r, t) for r in range(1, played + 1) for t in TEAMS9 if not any(m[0] == r and t in m[1:] for m in ms)}
+
     assert byes(new) == byes(season9)
 
 
@@ -105,8 +114,8 @@ def test_dirty_rounds_cover_every_kind_of_condition(season9):
     assert dirty(new_tv_picks=[{"id": "T", "round": r1, "teams": [h1, a1], "home": a1}]) == (set(), {r1})
     assert dirty(home_forbidden=[{"id": "Z", "team": h1, "rounds": [r1]}]) == (set(), {r1})
     assert dirty(home_required=[{"id": "N", "team": a1, "rounds": [r1]}]) == (set(), {r1})
-    for i, x in enumerate(TEAMS9):      # para: tylko kolejki, w których obie drużyny są gospodarzami
-        for y in TEAMS9[i + 1:]:
+    for i, x in enumerate(TEAMS9):  # para: tylko kolejki, w których obie drużyny są gospodarzami
+        for y in TEAMS9[i + 1 :]:
             both = {r for r, hs in homes.items() if x in hs and y in hs}
             assert dirty(security_pairs=[{"id": "B", "teams": [x, y]}]) == (set(), both)
     assert r3 in dirty(security_groups=[{"id": "G", "teams": homes[r3][:3], "max_home": 2}])[1]
@@ -116,8 +125,12 @@ def test_dirty_rounds_cover_every_kind_of_condition(season9):
     # za długa seria (limit ostrzejszy niż w poprzednim terminarzu)
     inst = parse_instance({**_in_season(season9, TEAMS9, played=P), "max_streak": 1})
     venue = {(t, r): v for r, h, a in season9 for t, v in ((h, "H"), (a, "A"))}
-    doubled = {r for t in TEAMS9 for r in range(2, 10)
-               if venue.get((t, r)) is not None and venue.get((t, r)) == venue.get((t, r - 1))}
+    doubled = {
+        r
+        for t in TEAMS9
+        for r in range(2, 10)
+        if venue.get((t, r)) is not None and venue.get((t, r)) == venue.get((t, r - 1))
+    }
     assert {r for r in doubled if r > P} <= _dirty_rounds(inst)[1]
 
 

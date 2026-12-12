@@ -1,4 +1,5 @@
 """Atrakcyjność meczów (dodatek dla operatora): hity rozłożone po kolejkach dzięki warunkom K16."""
+
 import json
 from pathlib import Path
 
@@ -17,7 +18,10 @@ def test_values_and_derby():
 
 
 def test_expand_keeps_original_and_writes_k16():
-    raw = {"teams": ["A", "B", "C", "D"], "spread_hits": {"id": "HITY", "matches": [["A", "B"], ["C", "D"], ["A", "C"]]}}
+    raw = {
+        "teams": ["A", "B", "C", "D"],
+        "spread_hits": {"id": "HITY", "matches": [["A", "B"], ["C", "D"], ["A", "C"]]},
+    }
     out = expand(raw)
     assert "separated_matches" not in raw
     assert len(out["separated_matches"]) == 3 and all(s["min_gap"] == 1 for s in out["separated_matches"])
@@ -37,8 +41,10 @@ def test_spread_hits_gives_one_hit_per_round():
 
 def test_conflict_names_the_hits():
     # 4 drużyny = 3 kolejki; 4 hity nie zmieszczą się w różnych kolejkach -> sprzeczność z opisem
-    raw = {"teams": ["A", "B", "C", "D"],
-           "spread_hits": {"id": "HITY", "matches": [["A", "B"], ["C", "D"], ["A", "C"], ["B", "D"]]}}
+    raw = {
+        "teams": ["A", "B", "C", "D"],
+        "spread_hits": {"id": "HITY", "matches": [["A", "B"], ["C", "D"], ["A", "C"], ["B", "D"]]},
+    }
     res = solve_dict(raw, time_limit=5, workers=2)
     assert res["status"] == "INFEASIBLE_PROVEN"
     assert all(d["text"].startswith("Hity w różnych kolejkach") for d in res["conflict_details"])

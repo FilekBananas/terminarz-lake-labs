@@ -9,6 +9,7 @@ Rozłożenie hitów po kolejkach zapisujemy w danych jako jedną pozycję `sprea
 ({"id", "matches": [[A, B], ...]}); przed liczeniem rozpisujemy ją na warunki z katalogu
 (K16, mecze rozdzielone o min. 1 kolejkę = różne kolejki), więc solver je gwarantuje.
 """
+
 from __future__ import annotations
 
 import itertools
@@ -19,14 +20,41 @@ from .referees import _norm, city_of, km
 # nowych stadionów, ostatnich sukcesów (mistrzostwa, puchary) i medialności. To nie są dane PZPN –
 # operator nadpisuje je polem `star_power` (np. z oglądalności i sprzedaży biletów).
 STAR_POWER: dict[str, int] = {
-    "legia": 95, "lech": 90, "widzew": 80, "wisla": 78, "gornik": 75, "jagiellonia": 72, "pogon": 70,
-    "rakow": 70, "slask": 68, "lechia": 65, "ruch": 65, "cracovia": 60, "motor": 60, "gks": 58,
-    "korona": 55, "arka": 55, "wieczysta": 55, "lks": 52, "zaglebie": 50, "piast": 50, "polonia": 50,
-    "radomiak": 48, "miedz": 45, "stal": 42, "odra": 40, "stomil": 40, "warta": 38, "termalica": 38,
-    "puszcza": 35, "resovia": 35, "chrobry": 32, "znicz": 30,
+    "legia": 95,
+    "lech": 90,
+    "widzew": 80,
+    "wisla": 78,
+    "gornik": 75,
+    "jagiellonia": 72,
+    "pogon": 70,
+    "rakow": 70,
+    "slask": 68,
+    "lechia": 65,
+    "ruch": 65,
+    "cracovia": 60,
+    "motor": 60,
+    "gks": 58,
+    "korona": 55,
+    "arka": 55,
+    "wieczysta": 55,
+    "lks": 52,
+    "zaglebie": 50,
+    "piast": 50,
+    "polonia": 50,
+    "radomiak": 48,
+    "miedz": 45,
+    "stal": 42,
+    "odra": 40,
+    "stomil": 40,
+    "warta": 38,
+    "termalica": 38,
+    "puszcza": 35,
+    "resovia": 35,
+    "chrobry": 32,
+    "znicz": 30,
 }
 DEFAULT_STAR = 40
-DERBY_KM = 55          # drużyny bliżej niż tyle km to derby (to samo miasto, aglomeracja, sąsiedzi)
+DERBY_KM = 55  # drużyny bliżej niż tyle km to derby (to samo miasto, aglomeracja, sąsiedzi)
 DERBY_BONUS = 40
 
 
@@ -51,10 +79,16 @@ def is_derby(data: dict, a: str, b: str) -> bool:
 
 
 # Rywalizacje spoza sąsiedztwa (przykładowe; dane mogą podać własne w polu `rivalries`).
-RIVALRIES = [("Legia", "Lech"), ("Legia", "Wisla"), ("Miedz", "Chrobry"), ("Slask", "Zaglebie"),
-             ("Slask", "Miedz"), ("Pogon", "Chemik")]
+RIVALRIES = [
+    ("Legia", "Lech"),
+    ("Legia", "Wisla"),
+    ("Miedz", "Chrobry"),
+    ("Slask", "Zaglebie"),
+    ("Slask", "Miedz"),
+    ("Pogon", "Chemik"),
+]
 RIVALRY_BONUS = 30
-FORM_MAX = 20          # obie drużyny z 5 zwycięstwami z rzędu
+FORM_MAX = 20  # obie drużyny z 5 zwycięstwami z rzędu
 TOP_BONUS, BOTTOM_BONUS = 30, 15
 
 
@@ -113,18 +147,21 @@ def top_matches(data: dict, count: int | None = None) -> list[dict]:
     pairs = []
     for a, b in itertools.combinations(teams, 2):
         fs = factors(data, a, b)
-        pairs.append({"teams": [a, b], "value": sum(f["points"] for f in fs), "derby": is_derby(data, a, b),
-                      "factors": fs})
+        pairs.append(
+            {"teams": [a, b], "value": sum(f["points"] for f in fs), "derby": is_derby(data, a, b), "factors": fs}
+        )
     pairs.sort(key=lambda p: (-p["value"], p["teams"]))
-    return pairs[:max(0, count)]
+    return pairs[: max(0, count)]
 
 
 def spread_conditions(item: dict) -> list[dict]:
     """Rozpisanie `spread_hits` na warunki K16 (każda para hitów w innych kolejkach)."""
     ms = [list(m) for m in item.get("matches", []) if isinstance(m, (list, tuple)) and len(m) == 2]
     base = str(item.get("id") or "HITY")
-    return [{"id": f"{base}~{i + 1}~{j + 1}", "matches": [ms[i], ms[j]], "min_gap": 1}
-            for i, j in itertools.combinations(range(len(ms)), 2)]
+    return [
+        {"id": f"{base}~{i + 1}~{j + 1}", "matches": [ms[i], ms[j]], "min_gap": 1}
+        for i, j in itertools.combinations(range(len(ms)), 2)
+    ]
 
 
 def expand(raw: dict) -> dict:
@@ -155,16 +192,32 @@ def analyze(data: dict, matches: list[dict]) -> dict:
         for m in rounds[r]:
             fs = factors(data, m["home"], m["away"])
             v = sum(f["points"] for f in fs)
-            ms.append({"home": m["home"], "away": m["away"], "value": v, "factors": fs,
-                       "derby": is_derby(data, m["home"], m["away"]),
-                       "hit": frozenset((m["home"], m["away"])) in hit_keys})
+            ms.append(
+                {
+                    "home": m["home"],
+                    "away": m["away"],
+                    "value": v,
+                    "factors": fs,
+                    "derby": is_derby(data, m["home"], m["away"]),
+                    "hit": frozenset((m["home"], m["away"])) in hit_keys,
+                }
+            )
         ms.sort(key=lambda x: -x["value"])
-        per_round.append({"round": r, "best": ms[0] if ms else None, "hits": sum(x["hit"] for x in ms),
-                          "value": sum(x["value"] for x in ms), "matches": ms})
+        per_round.append(
+            {
+                "round": r,
+                "best": ms[0] if ms else None,
+                "hits": sum(x["hit"] for x in ms),
+                "value": sum(x["value"] for x in ms),
+                "matches": ms,
+            }
+        )
     no_hit = [p["round"] for p in per_round if p["hits"] == 0]
     clash = [p["round"] for p in per_round if p["hits"] >= 2]
     n_hits = sum(p["hits"] for p in per_round)
-    parts = [f"Przewidywane hity sezonu (marka, derby, rywalizacje, forma, tabela): {n_hits} meczów w {len(per_round)} kolejkach."]
+    parts = [
+        f"Przewidywane hity sezonu (marka, derby, rywalizacje, forma, tabela): {n_hits} meczów w {len(per_round)} kolejkach."
+    ]
     if clash:
         parts.append(f"Dwa lub więcej hitów naraz w kolejkach: {', '.join(map(str, clash))} – konkurują o widza.")
     else:
@@ -173,7 +226,12 @@ def analyze(data: dict, matches: list[dict]) -> dict:
         parts.append(f"Kolejki bez hitu: {', '.join(map(str, no_hit))}.")
     else:
         parts.append("Każda kolejka ma swój hit.")
-    return {"summary": " ".join(parts), "rounds": per_round, "top": tops, "clash_rounds": clash,
-            "no_hit_rounds": no_hit,
-            "star_power": {t: star_of(data, t) for t in data.get("teams", [])},
-            "example_values": not data.get("star_power")}
+    return {
+        "summary": " ".join(parts),
+        "rounds": per_round,
+        "top": tops,
+        "clash_rounds": clash,
+        "no_hit_rounds": no_hit,
+        "star_power": {t: star_of(data, t) for t in data.get("teams", [])},
+        "example_values": not data.get("star_power"),
+    }

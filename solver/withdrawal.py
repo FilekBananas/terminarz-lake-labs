@@ -11,6 +11,7 @@ po rozegranych; gospodarz zostaje ten sam; drużyna gra najwyżej raz w kolejce;
 zostają w swoich kolejkach; pary bezpieczeństwa (H5) i limit serii (H6) obowiązują dalej.
 Cel: najpierw jak najkrótszy sezon (mniej pauz), potem jak najmniej przesuniętych meczów.
 """
+
 from __future__ import annotations
 
 import time
@@ -32,8 +33,14 @@ def _pauses(teams, games, first, last):
     return sum(1 for r in range(first, last + 1) for t in teams if t not in playing.get(r, set()))
 
 
-def withdraw(data: dict, matches: list[dict], withdrawn: list[str], played_rounds: int,
-             time_limit: float = 10.0, workers: int = 4) -> dict:
+def withdraw(
+    data: dict,
+    matches: list[dict],
+    withdrawn: list[str],
+    played_rounds: int,
+    time_limit: float = 10.0,
+    workers: int = 4,
+) -> dict:
     t0 = time.monotonic()
     teams = list(data.get("teams", []))
     unknown = [w for w in withdrawn if w not in teams]
@@ -53,7 +60,7 @@ def withdraw(data: dict, matches: list[dict], withdrawn: list[str], played_round
     before_last = max((r for r, _, _ in future), default=p)
     pauses_before = _pauses(stay, future, p + 1, before_last)
 
-    # ---------------------------------------------------------------- model przeliczenia
+    # Model przeliczenia
     rounds = list(range(p + 1, R + 1))
     md = cp_model.CpModel()
     y = {(k, r): md.NewBoolVar("") for k in range(len(future)) for r in rounds}
@@ -64,8 +71,11 @@ def withdraw(data: dict, matches: list[dict], withdrawn: list[str], played_round
         for r in rounds:
             md.AddAtMostOne([y[k, r] for k in ks])
     # wybory telewizji zostają w swoich kolejkach (jeśli mecz nadal istnieje)
-    tv = {frozenset(it["teams"]): it for it in (data.get("tv_picks") or []) + (data.get("new_tv_picks") or [])
-          if isinstance(it, dict) and len(it.get("teams", [])) == 2}
+    tv = {
+        frozenset(it["teams"]): it
+        for it in (data.get("tv_picks") or []) + (data.get("new_tv_picks") or [])
+        if isinstance(it, dict) and len(it.get("teams", [])) == 2
+    }
     kept_tv = []
     for k, (r0, h, a) in enumerate(future):
         it = tv.get(frozenset((h, a)))
@@ -99,8 +109,10 @@ def withdraw(data: dict, matches: list[dict], withdrawn: list[str], played_round
             if max(win) <= p:
                 continue
             for ks, fixed in ((kh, home_fixed), (ka, away_fixed)):
-                md.Add(sum(fixed.get((t, r), 0) for r in win if r <= p)
-                       + sum(y[k, r] for k in ks for r in win if r > p) <= ms)
+                md.Add(
+                    sum(fixed.get((t, r), 0) for r in win if r <= p) + sum(y[k, r] for k in ks for r in win if r > p)
+                    <= ms
+                )
     # cel: najkrótszy sezon, potem najmniej przesunięć
     last = md.NewIntVar(p, R, "last")
     for (_, r), v in y.items():
@@ -115,8 +127,10 @@ def withdraw(data: dict, matches: list[dict], withdrawn: list[str], played_round
     sv.parameters.num_workers = max(1, workers)
     st = sv.Solve(md)
     if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-        return {"status": "INFEASIBLE",
-                "summary": "Nie da się przeliczyć reszty sezonu przy obecnych warunkach – zostaje wariant z pauzami."}
+        return {
+            "status": "INFEASIBLE",
+            "summary": "Nie da się przeliczyć reszty sezonu przy obecnych warunkach – zostaje wariant z pauzami.",
+        }
 
     new_future = []
     changes = []
@@ -134,10 +148,12 @@ def withdraw(data: dict, matches: list[dict], withdrawn: list[str], played_round
     if len(withdrawn) == 1 and not changes:
         parts.append("Rywale wycofanej drużyny w jej terminach pauzują – reszta terminarza bez zmian.")
     else:
-        parts.append(f"Bez przeliczenia drużyny miałyby {_pl(pauses_before, 'pauzę', 'pauzy', 'pauz')}. "
-                     f"Po przeliczeniu: {_pl(pauses_after, 'pauza', 'pauzy', 'pauz')}"
-                     + (f", sezon krótszy o {_pl(shorter, 'kolejkę', 'kolejki', 'kolejek')}" if shorter > 0 else "")
-                     + f", przesunięte mecze: {len(changes)}.")
+        parts.append(
+            f"Bez przeliczenia drużyny miałyby {_pl(pauses_before, 'pauzę', 'pauzy', 'pauz')}. "
+            f"Po przeliczeniu: {_pl(pauses_after, 'pauza', 'pauzy', 'pauz')}"
+            + (f", sezon krótszy o {_pl(shorter, 'kolejkę', 'kolejki', 'kolejek')}" if shorter > 0 else "")
+            + f", przesunięte mecze: {len(changes)}."
+        )
     if kept_tv:
         parts.append(f"Wybory telewizji zostały w swoich kolejkach ({len(kept_tv)}).")
 
@@ -145,18 +161,23 @@ def withdraw(data: dict, matches: list[dict], withdrawn: list[str], played_round
     return {
         "status": "OPTIMAL" if st == cp_model.OPTIMAL else "FEASIBLE",
         "summary": " ".join(parts),
-        "withdrawn": withdrawn, "played_rounds": p,
+        "withdrawn": withdrawn,
+        "played_rounds": p,
         "cancelled": [{"round": r, "home": h, "away": a} for r, h, a in cancelled],
-        "changes": changes, "pauses_before": pauses_before, "pauses_after": pauses_after,
-        "last_round_before": before_last, "last_round_after": new_last,
+        "changes": changes,
+        "pauses_before": pauses_before,
+        "pauses_after": pauses_after,
+        "last_round_before": before_last,
+        "last_round_after": new_last,
         "kept_tv": kept_tv,
         "matches": schedule,
         "seconds": round(time.monotonic() - t0, 2),
     }
 
 
-def reschedule_min_changes(data: dict, withdrawn: list[str], played_rounds: int,
-                           time_limit: float = 60.0, workers: int = 8) -> dict:
+def reschedule_min_changes(
+    data: dict, withdrawn: list[str], played_rounds: int, time_limit: float = 60.0, workers: int = 8
+) -> dict:
     """Wycofanie drużyn w trakcie sezonu z celem „jak najmniej zmian” (wariant K23).
 
     Punkt odniesienia: `previous_schedule` z danych. Kolejki 1..played_rounds bez zmian; przyszłe mecze
@@ -261,10 +282,14 @@ def reschedule_min_changes(data: dict, withdrawn: list[str], played_rounds: int,
             win = range(s, s + ms + 1)
             if max(win) <= p:
                 continue
-            md.Add(sum(fh.get((t, r), 0) for r in win if r <= p)
-                   + sum(v for r in win if r > p for v in host_vars(t, r)) <= ms)
-            md.Add(sum(fa.get((t, r), 0) for r in win if r <= p)
-                   + sum(v for r in win if r > p for v in away_vars(t, r)) <= ms)
+            md.Add(
+                sum(fh.get((t, r), 0) for r in win if r <= p) + sum(v for r in win if r > p for v in host_vars(t, r))
+                <= ms
+            )
+            md.Add(
+                sum(fa.get((t, r), 0) for r in win if r <= p) + sum(v for r in win if r > p for v in away_vars(t, r))
+                <= ms
+            )
     changes = sum(1 - x[k, g[0], 0] for k, g in enumerate(future))
     md.Minimize(changes)
     for (k, r, f), v in x.items():
@@ -274,8 +299,10 @@ def reschedule_min_changes(data: dict, withdrawn: list[str], played_rounds: int,
     sv.parameters.num_workers = max(1, workers)
     st = sv.Solve(md)
     if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-        return {"status": "INFEASIBLE" if st == cp_model.INFEASIBLE else "UNKNOWN",
-                "summary": "Nie znaleziono terminarza przy tych warunkach."}
+        return {
+            "status": "INFEASIBLE" if st == cp_model.INFEASIBLE else "UNKNOWN",
+            "summary": "Nie znaleziono terminarza przy tych warunkach.",
+        }
     out, moved = [], []
     for k, (r0, h, a) in enumerate(future):
         r1, f1 = next((r, f) for r in rounds for f in (0, 1) if sv.Value(x[k, r, f]))
@@ -285,10 +312,16 @@ def reschedule_min_changes(data: dict, withdrawn: list[str], played_rounds: int,
             moved.append({"home": hh, "away": aa, "from_round": r0, "to_round": r1, "host_changed": f1 == 1})
     n = len(moved)
     proven = st == cp_model.OPTIMAL
-    summary = (f"Wycofanie po kolejce {p}: {' i '.join(withdrawn)}. Odwołane mecze: {len(cancelled)}; kolejki 1–{p} bez zmian. "
-               f"Reszta sezonu spełnia wszystkie warunki przy {n} zmienionych meczach"
-               + (" – to dowiedzione minimum." if proven else "."))
-    return {"status": "OPTIMAL" if proven else "FEASIBLE", "summary": summary, "changes": moved,
-            "cancelled": [{"round": r, "home": h, "away": a} for r, h, a in cancelled],
-            "matches": [{"round": r, "home": h, "away": a} for r, h, a in sorted(fixed + out)],
-            "seconds": round(time.monotonic() - t0, 2)}
+    summary = (
+        f"Wycofanie po kolejce {p}: {' i '.join(withdrawn)}. Odwołane mecze: {len(cancelled)}; kolejki 1–{p} bez zmian. "
+        f"Reszta sezonu spełnia wszystkie warunki przy {n} zmienionych meczach"
+        + (" – to dowiedzione minimum." if proven else ".")
+    )
+    return {
+        "status": "OPTIMAL" if proven else "FEASIBLE",
+        "summary": summary,
+        "changes": moved,
+        "cancelled": [{"round": r, "home": h, "away": a} for r, h, a in cancelled],
+        "matches": [{"round": r, "home": h, "away": a} for r, h, a in sorted(fixed + out)],
+        "seconds": round(time.monotonic() - t0, 2),
+    }

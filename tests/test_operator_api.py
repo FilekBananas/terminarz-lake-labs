@@ -3,8 +3,15 @@
 Przykład wykrytego błędu: gdy naprawa wliczała do „usuniętych” warunki, których terminarz i tak
 nie łamał, test_repair_is_minimal_and_valid zgłaszał 2 usunięcia zamiast 1.
 """
+
+import itertools
+import random
+
+import pytest
 from conftest import league, public, solve, violations
-from solver.api import repair_dict, tv_slots_dict
+
+from solver.api import describe, home_away_matrix, repair_dict, solve_dict, tv_slots_dict
+from solver.instance import parse_instance
 
 
 def _without(raw, ids):
@@ -26,8 +33,10 @@ def test_repair_is_minimal_and_valid():
 
 def test_repair_when_only_other_conditions_conflict():
     # Sprzeczność bez wyborów TV i par: Legia ma zakaz i nakaz gry u siebie w tej samej kolejce.
-    raw = league(home_forbidden=[{"id": "Z1", "team": "Legia", "rounds": [2]}],
-                 home_required=[{"id": "N1", "team": "Legia", "rounds": [2]}])
+    raw = league(
+        home_forbidden=[{"id": "Z1", "team": "Legia", "rounds": [2]}],
+        home_required=[{"id": "N1", "team": "Legia", "rounds": [2]}],
+    )
     assert repair_dict(raw, time_limit=5, workers=2)["status"] == "NO_REPAIR"
 
 
@@ -39,22 +48,16 @@ def test_tv_slots_block_rounds_with_existing_picks():
     assert by_round[3] == {"Legia": False, "Lech": False}
     assert by_round[5] == {"Legia": False, "Lech": False}
     for r in (1, 2, 4, 6, 7):
-        added = dict(raw, tv_picks=raw["tv_picks"] + [{"id": "NEW", "round": r, "teams": ["Legia", "Lech"],
-                                                        "home": "Legia"}])
+        added = dict(
+            raw, tv_picks=raw["tv_picks"] + [{"id": "NEW", "round": r, "teams": ["Legia", "Lech"], "home": "Legia"}]
+        )
         expected = "FEASIBLE" if by_round[r]["Legia"] else "INFEASIBLE_PROVEN"
         assert solve(added)["status"] == expected
 
 
-# ====================================================================== testy właściwości (stałe ziarno)
+# Testy właściwości (stałe ziarno)
 # Werdykty porównujemy z niezależnym, bezpośrednim rozwiązaniem tych samych danych (solve_dict)
 # i ze sprawdzeniem terminarza bez solvera (check.hard_violations).
-import itertools
-import random
-
-import pytest
-from solver.api import describe, home_away_matrix, solve_dict
-from solver.instance import parse_instance
-
 TEAMS9 = ["Legia", "Polonia", "Wisla", "Lech", "Rakow", "Jagiellonia", "Pogon", "Gornik", "Widzew"]
 
 
@@ -128,8 +131,10 @@ def test_repair_under_time_pressure_reports_only_broken_conditions(time_limit):
 
 def test_repair_keeps_non_removable_conditions():
     """Zakaz gry u siebie koliduje z wyborem telewizji: usunąć wolno tylko wybór telewizji."""
-    raw = league(tv_picks=[{"id": "TV1", "round": 2, "teams": ["Legia", "Lech"], "home": "Legia"}],
-                 home_forbidden=[{"id": "Z1", "team": "Legia", "rounds": [2]}])
+    raw = league(
+        tv_picks=[{"id": "TV1", "round": 2, "teams": ["Legia", "Lech"], "home": "Legia"}],
+        home_forbidden=[{"id": "Z1", "team": "Legia", "rounds": [2]}],
+    )
     rep = repair_dict(raw, time_limit=5, workers=2)
     assert rep["status"] == "REPAIRED" and rep["remove"] == ["TV1"] and rep["optimal"]
     assert violations(_without(raw, {"TV1"}), rep) == []
@@ -171,18 +176,27 @@ def test_tv_slots_random_leagues_match_direct_solve(seed):
             assert verdict is not None, "mała liga musi się rozstrzygnąć w limicie"
             possible += verdict
             if rng.random() < 0.4:  # próbka: każdy werdykt sprawdzany z prawdopodobieństwem 40%
-                added = dict(raw, tv_picks=raw["tv_picks"] + [{"id": "NEW", "round": row["round"],
-                                                               "teams": [a, b], "home": host}])
+                added = dict(
+                    raw,
+                    tv_picks=raw["tv_picks"] + [{"id": "NEW", "round": row["round"], "teams": [a, b], "home": host}],
+                )
                 assert solve(added)["status"] == ("FEASIBLE" if verdict else "INFEASIBLE_PROVEN"), (row, host)
     assert possible >= legs  # liga ma terminarz, więc para gdzieś gra
 
 
 def test_tv_slots_mirror_rounds_agree():
     """2 rundy: kolejka wiosenna odwraca gospodarza, więc „wiosna u A” = „jesień u B”."""
-    raw = dict(league(tv_picks=[{"id": "TV1", "round": 2, "teams": ["Legia", "Wisla"]},
-                                {"id": "TV2", "round": 11, "teams": ["Lech", "Polonia"], "home": "Lech"}],
-                      security_pairs=[{"id": "B1", "teams": ["Legia", "Polonia"]}],
-                      home_forbidden=[{"id": "Z1", "team": "Lech", "rounds": [3, 9]}]), legs=2)
+    raw = dict(
+        league(
+            tv_picks=[
+                {"id": "TV1", "round": 2, "teams": ["Legia", "Wisla"]},
+                {"id": "TV2", "round": 11, "teams": ["Lech", "Polonia"], "home": "Lech"},
+            ],
+            security_pairs=[{"id": "B1", "teams": ["Legia", "Polonia"]}],
+            home_forbidden=[{"id": "Z1", "team": "Lech", "rounds": [3, 9]}],
+        ),
+        legs=2,
+    )
     res = tv_slots_dict(raw, ["Legia", "Lech"], time_limit=20, workers=2)
     assert res["status"] == "OK" and len(res["rounds"]) == 14
     by_round = {row["round"]: row["home"] for row in res["rounds"]}
@@ -230,8 +244,13 @@ def test_solve_dict_extras_for_operator():
 def test_home_away_matrix_matches_schedule_and_break_count(n, legs):
     """Macierz: H/A dokładnie jak w meczach, '-' w pauzie; suma przerw = pole penalties.breaks
     (pauza przerywa serię i nie jest przerwą)."""
-    raw = {"teams": TEAMS9[:n], "legs": legs, "allow_byes": bool(n % 2), "scored": ["K5"],
-           "tv_picks": [{"id": "TV1", "round": 2, "teams": TEAMS9[:2], "home": TEAMS9[1]}]}
+    raw = {
+        "teams": TEAMS9[:n],
+        "legs": legs,
+        "allow_byes": bool(n % 2),
+        "scored": ["K5"],
+        "tv_picks": [{"id": "TV1", "round": 2, "teams": TEAMS9[:2], "home": TEAMS9[1]}],
+    }
     res = solve(raw)
     assert res["status"] == "FEASIBLE"
     grid, breaks = res["home_away"]["grid"], res["home_away"]["breaks"]
@@ -248,23 +267,31 @@ def test_home_away_matrix_matches_schedule_and_break_count(n, legs):
 
 def test_home_away_matrix_bye_is_not_a_break():
     inst = parse_instance({"teams": ["A", "B", "C"], "allow_byes": True})
-    matches = [{"round": 1, "home": "A", "away": "B"}, {"round": 2, "home": "B", "away": "C"},
-               {"round": 3, "home": "A", "away": "C"}]
+    matches = [
+        {"round": 1, "home": "A", "away": "B"},
+        {"round": 2, "home": "B", "away": "C"},
+        {"round": 3, "home": "A", "away": "C"},
+    ]
     out = home_away_matrix(inst, matches)
     assert out["grid"] == {"A": ["H", "-", "H"], "B": ["A", "H", "-"], "C": ["-", "A", "A"]}
     assert out["breaks"] == {"A": 0, "B": 0, "C": 1}
 
 
 def test_describe_every_condition_kind():
-    inst = parse_instance(league(
-        tv_picks=[{"id": "TV1", "round": 3, "teams": ["Legia", "Wisla"]},
-                  {"id": "TV2", "round": 5, "teams": ["Lech", "Rakow"], "home": "Rakow"}],
-        security_pairs=[{"id": "B1", "teams": ["Legia", "Polonia"]}],
-        security_groups=[{"id": "G1", "teams": ["Legia", "Polonia", "Wisla"], "max_home": 2}],
-        home_forbidden=[{"id": "Z1", "team": "Lech", "rounds": [4, 2]}],
-        home_required=[{"id": "N1", "team": "Pogon", "rounds": [1]}],
-        forbidden_match=[{"id": "F1", "teams": ["Legia", "Lech"], "rounds": [7]}],
-        separated_matches=[{"id": "S1", "matches": [["Legia", "Lech"], ["Wisla", "Pogon"]], "min_gap": 2}]))
+    inst = parse_instance(
+        league(
+            tv_picks=[
+                {"id": "TV1", "round": 3, "teams": ["Legia", "Wisla"]},
+                {"id": "TV2", "round": 5, "teams": ["Lech", "Rakow"], "home": "Rakow"},
+            ],
+            security_pairs=[{"id": "B1", "teams": ["Legia", "Polonia"]}],
+            security_groups=[{"id": "G1", "teams": ["Legia", "Polonia", "Wisla"], "max_home": 2}],
+            home_forbidden=[{"id": "Z1", "team": "Lech", "rounds": [4, 2]}],
+            home_required=[{"id": "N1", "team": "Pogon", "rounds": [1]}],
+            forbidden_match=[{"id": "F1", "teams": ["Legia", "Lech"], "rounds": [7]}],
+            separated_matches=[{"id": "S1", "matches": [["Legia", "Lech"], ["Wisla", "Pogon"]], "min_gap": 2}],
+        )
+    )
     text = {cid: describe(inst, cid) for cid in ("TV1", "TV2", "B1", "G1", "Z1", "N1", "F1", "S1")}
     assert text["TV1"] == "Telewizja: Legia – Wisla w kolejce 3"
     assert text["TV2"] == "Telewizja: Lech – Rakow w kolejce 5, gospodarz Rakow"

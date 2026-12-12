@@ -21,6 +21,7 @@ Endpointy:
     POST /api/attractiveness     {"data", "matches"?} -> hity (star power, derby) i ocena ich rozłożenia po kolejkach
     POST /api/withdraw           {"data", "matches", "withdrawn": [...], "played_rounds"} -> reszta sezonu po wycofaniu drużyn
 """
+
 from __future__ import annotations
 
 import argparse
@@ -64,27 +65,34 @@ CONTENT_TYPES = {
 _SOLVE_LOCK = threading.Lock()
 
 
-# ============================================================ testy jawne z pakietu
+# Testy jawne z pakietu
 def list_examples() -> list[dict]:
     """Testy jawne: z pliku index.json pakietu, a gdy go brak, z plików *.input.json."""
     index = TESTS_DIR / "index.json"
     out: list[dict] = []
     if index.exists():
         for e in json.loads(index.read_text(encoding="utf-8")):
-            out.append({
-                "name": e["test"],
-                "condition": e.get("condition", ""),
-                "teams": e.get("teams"),
-                "legs": e.get("legs"),
-                "scored": e.get("scored", []),
-                "expected_status": e.get("status"),
-                "description": e.get("description", ""),
-                "path": e["input"],
-            })
+            out.append(
+                {
+                    "name": e["test"],
+                    "condition": e.get("condition", ""),
+                    "teams": e.get("teams"),
+                    "legs": e.get("legs"),
+                    "scored": e.get("scored", []),
+                    "expected_status": e.get("status"),
+                    "description": e.get("description", ""),
+                    "path": e["input"],
+                }
+            )
     elif TESTS_DIR.exists():
         for p in sorted(TESTS_DIR.glob("*/*.input.json")):
-            out.append({"name": p.name.removesuffix(".input.json"), "condition": p.parent.name,
-                        "path": str(p.relative_to(TESTS_DIR))})
+            out.append(
+                {
+                    "name": p.name.removesuffix(".input.json"),
+                    "condition": p.parent.name,
+                    "path": str(p.relative_to(TESTS_DIR)),
+                }
+            )
     return out
 
 
@@ -98,7 +106,7 @@ def load_example(name: str) -> dict | None:
     return None
 
 
-# ============================================================ komunikaty błędów danych po polsku
+# Komunikaty błędów danych po polsku
 FIELD_NAMES_PL = {
     "teams": "drużyny",
     "tv_picks": "wybory telewizji",
@@ -121,41 +129,71 @@ def _field(name: str) -> str:
 # (wzorzec komunikatu parsera, funkcja dająca opis po polsku)
 _REASON_PATTERNS: list[tuple[str, object]] = [
     (r"top level must be a JSON object", lambda m: "Dane testu muszą być obiektem JSON."),
-    (r"'teams' must be a list of at least 2 non-empty team names",
-     lambda m: "Pole „teams” musi być listą co najmniej 2 niepustych nazw drużyn."),
+    (
+        r"'teams' must be a list of at least 2 non-empty team names",
+        lambda m: "Pole „teams” musi być listą co najmniej 2 niepustych nazw drużyn.",
+    ),
     (r"duplicate team names", lambda m: "Nazwy drużyn na liście „teams” powtarzają się."),
-    (r"'legs' must be 1 or 2, got (.*)",
-     lambda m: f"Pole „legs” (liczba rund) musi mieć wartość 1 albo 2, a ma {m[1]}."),
+    (
+        r"'legs' must be 1 or 2, got (.*)",
+        lambda m: f"Pole „legs” (liczba rund) musi mieć wartość 1 albo 2, a ma {m[1]}.",
+    ),
     (r"'allow_byes' must be true or false", lambda m: "Pole „allow_byes” musi mieć wartość true albo false."),
-    (r"H1: odd number of teams \((\d+)\) without allow_byes",
-     lambda m: f"H1: nieparzysta liczba drużyn ({m[1]}), a dane nie dopuszczają pauz (brak \"allow_byes\": true)."),
-    (r"'max_streak' must be an integer >= 1, got (.*)",
-     lambda m: f"Pole „max_streak” musi być liczbą całkowitą co najmniej 1, a ma {m[1]}."),
-    (r"'max_breaks_per_team' must be an integer >= 0",
-     lambda m: "Pole „max_breaks_per_team” musi być liczbą całkowitą nieujemną."),
+    (
+        r"H1: odd number of teams \((\d+)\) without allow_byes",
+        lambda m: f'H1: nieparzysta liczba drużyn ({m[1]}), a dane nie dopuszczają pauz (brak "allow_byes": true).',
+    ),
+    (
+        r"'max_streak' must be an integer >= 1, got (.*)",
+        lambda m: f"Pole „max_streak” musi być liczbą całkowitą co najmniej 1, a ma {m[1]}.",
+    ),
+    (
+        r"'max_breaks_per_team' must be an integer >= 0",
+        lambda m: "Pole „max_breaks_per_team” musi być liczbą całkowitą nieujemną.",
+    ),
     (r"unknown team (.*)", lambda m: f"Nieznana drużyna {m[1]} (nie ma jej na liście „teams”)."),
-    (r"expected a pair of two different teams, got (.*)",
-     lambda m: f"Oczekiwano pary dwóch różnych drużyn, a jest {m[1]}."),
-    (r"round must be an integer 1\.\.(\d+), got (.*)",
-     lambda m: f"Numer kolejki musi być liczbą całkowitą od 1 do {m[1]}, a jest {m[2]}."),
+    (
+        r"expected a pair of two different teams, got (.*)",
+        lambda m: f"Oczekiwano pary dwóch różnych drużyn, a jest {m[1]}.",
+    ),
+    (
+        r"round must be an integer 1\.\.(\d+), got (.*)",
+        lambda m: f"Numer kolejki musi być liczbą całkowitą od 1 do {m[1]}, a jest {m[2]}.",
+    ),
     (r"'rounds' must be a non-empty list", lambda m: "Pole „rounds” musi być niepustą listą numerów kolejek."),
-    (r"(\w+): every item needs a string 'id'",
-     lambda m: f"{_field(m[1])}: każda pozycja musi mieć identyfikator „id” (napis)."),
-    (r"(\w+): bad or duplicate id (.*)",
-     lambda m: f"{_field(m[1])}: niepoprawny albo powtórzony identyfikator {m[2]}."),
-    (r"tv pick (.*): home (.*) is not one of the teams",
-     lambda m: f"Wybór telewizji {m[1]}: gospodarz {m[2]} nie jest jedną z drużyn tego meczu."),
+    (
+        r"(\w+): every item needs a string 'id'",
+        lambda m: f"{_field(m[1])}: każda pozycja musi mieć identyfikator „id” (napis).",
+    ),
+    (
+        r"(\w+): bad or duplicate id (.*)",
+        lambda m: f"{_field(m[1])}: niepoprawny albo powtórzony identyfikator {m[2]}.",
+    ),
+    (
+        r"tv pick (.*): home (.*) is not one of the teams",
+        lambda m: f"Wybór telewizji {m[1]}: gospodarz {m[2]} nie jest jedną z drużyn tego meczu.",
+    ),
     (r"'(\w+)' must be a list", lambda m: f"Pole {_field(m[1])} musi być listą."),
-    (r"separated_matches: 'matches' must hold 2 matches",
-     lambda m: "Mecze rozdzielone: pole „matches” musi zawierać dokładnie 2 mecze."),
-    (r"separated_matches: 'min_gap' must be an integer >= 1",
-     lambda m: "Mecze rozdzielone: pole „min_gap” musi być liczbą całkowitą co najmniej 1."),
-    (r"security_groups: bad 'teams'",
-     lambda m: "Grupa bezpieczeństwa: pole „teams” musi zawierać co najmniej 2 różne drużyny."),
-    (r"security_groups: 'max_home' must be an integer >= 0",
-     lambda m: "Grupa bezpieczeństwa: pole „max_home” musi być liczbą całkowitą nieujemną."),
-    (r"previous_schedule: every match must be an object",
-     lambda m: "Poprzedni terminarz: każdy mecz musi być obiektem {round, home, away}."),
+    (
+        r"separated_matches: 'matches' must hold 2 matches",
+        lambda m: "Mecze rozdzielone: pole „matches” musi zawierać dokładnie 2 mecze.",
+    ),
+    (
+        r"separated_matches: 'min_gap' must be an integer >= 1",
+        lambda m: "Mecze rozdzielone: pole „min_gap” musi być liczbą całkowitą co najmniej 1.",
+    ),
+    (
+        r"security_groups: bad 'teams'",
+        lambda m: "Grupa bezpieczeństwa: pole „teams” musi zawierać co najmniej 2 różne drużyny.",
+    ),
+    (
+        r"security_groups: 'max_home' must be an integer >= 0",
+        lambda m: "Grupa bezpieczeństwa: pole „max_home” musi być liczbą całkowitą nieujemną.",
+    ),
+    (
+        r"previous_schedule: every match must be an object",
+        lambda m: "Poprzedni terminarz: każdy mecz musi być obiektem {round, home, away}.",
+    ),
 ]
 
 
@@ -168,7 +206,7 @@ def reason_pl(reason: str) -> str:
     return reason
 
 
-# ============================================================ rozwiązywanie
+# Rozwiązywanie
 class BadRequest(ValueError):
     """Zapytanie, którego nie da się przekazać solverowi (np. uszkodzony JSON)."""
 
@@ -230,7 +268,7 @@ def run_repair(data: dict, time_limit: float, workers: int) -> dict:
 def parse_tv_slots_request(body) -> tuple[dict, list[str], float]:
     """Koperta {"data": {...}, "teams": [A, B], "time_limit": ...}."""
     if not isinstance(body, dict) or not isinstance(body.get("data"), dict):
-        raise BadRequest("Wyślij kopertę {\"data\": {...}, \"teams\": [A, B]}.")
+        raise BadRequest('Wyślij kopertę {"data": {...}, "teams": [A, B]}.')
     teams = body.get("teams")
     if not isinstance(teams, list) or len(teams) != 2 or not all(isinstance(t, str) and t for t in teams):
         raise BadRequest("Pole „teams” musi zawierać dwie nazwy drużyn.")
@@ -251,8 +289,12 @@ def run_referees(body, workers: int) -> dict:
     """Obsada sędziów do gotowego terminarza (dodatek z rozmowy z zespołem technicznym PZPN)."""
     from solver.referees import assign_referees
 
-    if not isinstance(body, dict) or not isinstance(body.get("data"), dict) or not isinstance(body.get("matches"), list):
-        raise BadRequest("Wyślij kopertę {\"data\": {...}, \"matches\": [{round, home, away}, ...]}.")
+    if (
+        not isinstance(body, dict)
+        or not isinstance(body.get("data"), dict)
+        or not isinstance(body.get("matches"), list)
+    ):
+        raise BadRequest('Wyślij kopertę {"data": {...}, "matches": [{round, home, away}, ...]}.')
     for m in body["matches"]:
         if not isinstance(m, dict) or not {"round", "home", "away"} <= set(m):
             raise BadRequest("Każdy mecz musi mieć pola round, home, away.")
@@ -267,7 +309,7 @@ def run_attractiveness(body) -> dict:
     from solver.attractiveness import analyze, top_matches
 
     if not isinstance(body, dict) or not isinstance(body.get("data"), dict):
-        raise BadRequest("Wyślij kopertę {\"data\": {...}, \"matches\": [...]}.")
+        raise BadRequest('Wyślij kopertę {"data": {...}, "matches": [...]}.')
     data, matches = body["data"], body.get("matches")
     if isinstance(matches, list) and matches:
         return analyze(data, matches)
@@ -278,23 +320,28 @@ def run_withdraw(body, workers: int) -> dict:
     """Wycofanie drużyn w trakcie sezonu: odwołane mecze i przeliczona reszta sezonu."""
     from solver.withdrawal import withdraw
 
-    if (not isinstance(body, dict) or not isinstance(body.get("data"), dict)
-            or not isinstance(body.get("matches"), list) or not isinstance(body.get("withdrawn"), list)):
-        raise BadRequest("Wyślij kopertę {\"data\", \"matches\", \"withdrawn\": [...], \"played_rounds\"}.")
+    if (
+        not isinstance(body, dict)
+        or not isinstance(body.get("data"), dict)
+        or not isinstance(body.get("matches"), list)
+        or not isinstance(body.get("withdrawn"), list)
+    ):
+        raise BadRequest('Wyślij kopertę {"data", "matches", "withdrawn": [...], "played_rounds"}.')
     p = body.get("played_rounds", 0)
     if not isinstance(p, int) or isinstance(p, bool):
         raise BadRequest("Pole played_rounds musi być liczbą całkowitą.")
     with _SOLVE_LOCK:
-        return withdraw(body["data"], body["matches"], [str(w) for w in body["withdrawn"]], p,
-                        time_limit=10, workers=workers)
+        return withdraw(
+            body["data"], body["matches"], [str(w) for w in body["withdrawn"]], p, time_limit=10, workers=workers
+        )
 
 
-# ============================================================ HTTP
+# HTTP
 class Handler(BaseHTTPRequestHandler):
     server_version = "TerminarzPZPN/1.0"
     workers = 8  # ustawiane w main()
 
-    # --------------------------------------------------------- odpowiedzi
+    # Odpowiedzi
     def _send(self, status: int, body: bytes, content_type: str) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
@@ -305,8 +352,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def _json(self, status: int, payload) -> None:
-        self._send(status, json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                   "application/json; charset=utf-8")
+        self._send(status, json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
     def _error(self, status: int, message: str, **extra) -> None:
         self._json(status, {"error": message, **extra})
@@ -314,7 +360,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:  # krótszy log na stderr
         sys.stderr.write(f"[{time.strftime('%H:%M:%S')}] {self.address_string()} {fmt % args}\n")
 
-    # --------------------------------------------------------- GET
+    # GET
     def do_HEAD(self) -> None:
         self.do_GET()
 
@@ -323,18 +369,19 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             return self._static("index.html")
         if path.startswith("/static/"):
-            return self._static(path[len("/static/"):])
+            return self._static(path[len("/static/") :])
         if path == "/api/examples":
             examples = [{k: v for k, v in e.items() if k != "path"} for e in list_examples()]
             return self._json(200, examples)
         if path.startswith("/api/examples/"):
-            name = path[len("/api/examples/"):].removesuffix(".json")
+            name = path[len("/api/examples/") :].removesuffix(".json")
             data = load_example(name)
             if data is None:
                 return self._error(404, f"Nie ma testu jawnego o nazwie „{name}”.")
             return self._json(200, data)
         if path == "/api/cities":
             from solver.referees import CITIES
+
             return self._json(200, {"cities": CITIES})
         if path == "/api/health":
             return self._json(200, {"ok": True})
@@ -347,7 +394,7 @@ class Handler(BaseHTTPRequestHandler):
         ctype = CONTENT_TYPES.get(target.suffix.lower(), "application/octet-stream")
         self._send(200, target.read_bytes(), ctype)
 
-    # --------------------------------------------------------- POST
+    # POST
     def _read_json(self):
         """Treść zapytania jako JSON; przy błędzie wysyła odpowiedź 4xx i zwraca None."""
         try:
@@ -372,11 +419,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = urlparse(self.path).path
-        routes = {"/api/solve": self._post_solve, "/api/repair": self._post_repair,
-                  "/api/tv-slots": self._post_tv_slots, "/api/chat": self._post_chat,
-                  "/api/referees": lambda body: run_referees(body, self.workers),
-                  "/api/attractiveness": run_attractiveness,
-                  "/api/withdraw": lambda body: run_withdraw(body, self.workers)}
+        routes = {
+            "/api/solve": self._post_solve,
+            "/api/repair": self._post_repair,
+            "/api/tv-slots": self._post_tv_slots,
+            "/api/chat": self._post_chat,
+            "/api/referees": lambda body: run_referees(body, self.workers),
+            "/api/attractiveness": run_attractiveness,
+            "/api/withdraw": lambda body: run_withdraw(body, self.workers),
+        }
         handler = routes.get(path)
         if handler is None:
             return self._error(404, f"Nie znaleziono: {path}")
@@ -408,7 +459,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post_chat(self, body) -> dict:
         from app.chat import ChatError, chat
-        if not isinstance(body, dict) or not isinstance(body.get("messages"), list) or not isinstance(body.get("data"), dict):
+
+        if (
+            not isinstance(body, dict)
+            or not isinstance(body.get("messages"), list)
+            or not isinstance(body.get("data"), dict)
+        ):
             raise BadRequest("Zapytanie czatu: {messages: [...], data: {...}, result?, settings?}.")
         try:
             with _SOLVE_LOCK:
@@ -421,8 +477,7 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Aplikacja operatora terminarza ligi (K31).")
     ap.add_argument("--host", default="127.0.0.1", help="adres nasłuchu (domyślnie 127.0.0.1)")
     ap.add_argument("--port", type=int, default=8080, help="port (domyślnie 8080)")
-    ap.add_argument("--workers", type=int, default=min(8, os.cpu_count() or 2),
-                    help="liczba wątków solvera CP-SAT")
+    ap.add_argument("--workers", type=int, default=min(8, os.cpu_count() or 2), help="liczba wątków solvera CP-SAT")
     args = ap.parse_args(argv)
     Handler.workers = max(1, args.workers)
     ThreadingHTTPServer.allow_reuse_address = True

@@ -3,6 +3,7 @@
 Używane do weryfikacji rozwiązań z konstrukcji heurystycznej przed zapisem, w testach
 i w diagnostyce. Komunikaty mają postać "<KOD> [<id>]: opis".
 """
+
 from __future__ import annotations
 
 from collections import defaultdict
@@ -34,16 +35,19 @@ class Season:
 def hard_violations(inst: Instance, matches) -> list[str]:
     s = Season(inst, matches)
     out, teams, R = [], inst.teams, s.R
-    for r in range(1, R + 1):                                     # H2
+    for r in range(1, R + 1):  # H2
         idle = [t for t in teams if s.count[t, r] == 0]
         out += [f"H2: {t} plays {s.count[t, r]} times in round {r}" for t in teams if s.count[t, r] > 1]
         if len(idle) != (1 if inst.has_byes else 0):
             out.append(f"H2: {len(idle)} idle teams in round {r}")
-    seen = defaultdict(int)                                       # H3 + lustro
+    seen = defaultdict(int)  # H3 + lustro
     for _, h, a in s.matches:
         seen[(h, a) if inst.legs == 2 else frozenset((h, a))] += 1
-    need = [(h, a) for h in teams for a in teams if h != a] if inst.legs == 2 else \
-        [frozenset((h, a)) for i, h in enumerate(teams) for a in teams[i + 1:]]
+    need = (
+        [(h, a) for h in teams for a in teams if h != a]
+        if inst.legs == 2
+        else [frozenset((h, a)) for i, h in enumerate(teams) for a in teams[i + 1 :]]
+    )
     out += [f"H3: {sorted(k)} played {seen[k]} times" for k in need if seen[k] != 1]
     if inst.mirrored:
         by_round = defaultdict(set)
@@ -52,16 +56,19 @@ def hard_violations(inst: Instance, matches) -> list[str]:
         for r in range(1, s.L + 1):
             if {(a, h) for h, a in by_round[r]} != by_round[r + s.L]:
                 out.append(f"MIRROR: round {r + s.L} is not the mirror of round {r}")
-    for p in inst.tv_picks:                                       # H4
+    for p in inst.tv_picks:  # H4
         a, b = p["teams"]
         hit = [(h, x) for r, h, x in s.matches if r == p["round"] and {h, x} == {a, b}]
         if not hit or (p["home"] and all(h != p["home"] for h, _ in hit)):
             out.append(f"H4 [{p['id']}]: {a}-{b} not as required in round {p['round']}")
-    for sp in inst.security_pairs:                                # H5
+    for sp in inst.security_pairs:  # H5
         a, b = sp["teams"]
-        out += [f"H5 [{sp['id']}]: {a} and {b} both at home in round {r}"
-                for r in range(1, R + 1) if s.venue[a][r] == s.venue[b][r] == "H"]
-    k = inst.max_streak                                           # H6
+        out += [
+            f"H5 [{sp['id']}]: {a} and {b} both at home in round {r}"
+            for r in range(1, R + 1)
+            if s.venue[a][r] == s.venue[b][r] == "H"
+        ]
+    k = inst.max_streak  # H6
     for t in teams:
         run, prev = 0, None
         for r in range(1, R + 1):
@@ -71,29 +78,39 @@ def hard_violations(inst: Instance, matches) -> list[str]:
             if run > k:
                 out.append(f"H6: {t} has more than {k} in a row up to round {r}")
                 break
-    for z in inst.home_forbidden:                                 # K13
-        out += [f"K13 [{z['id']}]: {z['team']} at home in round {r}" for r in z["rounds"]
-                if s.venue[z["team"]][r] == "H"]
-    for z in inst.home_required:                                  # K14
-        out += [f"K14 [{z['id']}]: {z['team']} not at home in round {r}" for r in z["rounds"]
-                if s.venue[z["team"]][r] != "H"]
-    for f in inst.forbidden_match:                                # K15
-        out += [f"K15 [{f['id']}]: {'-'.join(f['teams'])} in round {r}" for r in f["rounds"]
-                if r in s.meet[frozenset(f["teams"])]]
-    for sm in inst.separated_matches:                             # K16
+    for z in inst.home_forbidden:  # K13
+        out += [
+            f"K13 [{z['id']}]: {z['team']} at home in round {r}" for r in z["rounds"] if s.venue[z["team"]][r] == "H"
+        ]
+    for z in inst.home_required:  # K14
+        out += [
+            f"K14 [{z['id']}]: {z['team']} not at home in round {r}"
+            for r in z["rounds"]
+            if s.venue[z["team"]][r] != "H"
+        ]
+    for f in inst.forbidden_match:  # K15
+        out += [
+            f"K15 [{f['id']}]: {'-'.join(f['teams'])} in round {r}"
+            for r in f["rounds"]
+            if r in s.meet[frozenset(f["teams"])]
+        ]
+    for sm in inst.separated_matches:  # K16
         (a, b), (c, d) = sm["matches"]
         for r1 in s.meet[frozenset((a, b))]:
             for r2 in s.meet[frozenset((c, d))]:
                 if abs(r1 - r2) < sm["min_gap"]:
                     out.append(f"K16 [{sm['id']}]: rounds {r1} and {r2} closer than {sm['min_gap']}")
-    for g in inst.security_groups:                                # K17
+    for g in inst.security_groups:  # K17
         for r in range(1, R + 1):
             if sum(s.venue[t][r] == "H" for t in g["teams"]) > g["max_home"]:
                 out.append(f"K17 [{g['id']}]: too many hosts in round {r}")
-    if inst.in_season:                                            # K23: rozegranych kolejek nie wolno zmieniać
+    if inst.in_season:  # K23: rozegranych kolejek nie wolno zmieniać
         played = set(s.matches)
-        out += [f"K23: played match changed in round {r}: {h}-{a}" for r, h, a in sorted(set(inst.previous))
-                if r <= inst.played_rounds and (r, h, a) not in played]
+        out += [
+            f"K23: played match changed in round {r}: {h}-{a}"
+            for r, h, a in sorted(set(inst.previous))
+            if r <= inst.played_rounds and (r, h, a) not in played
+        ]
     return out
 
 

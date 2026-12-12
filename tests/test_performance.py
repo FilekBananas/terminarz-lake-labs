@@ -6,18 +6,22 @@ gorszy wynik niż wzorzec. Przykład wykrytego błędu: wyłączenie konstrukcji
 podniosło liczbę przerw w L5_01 z 14 do 18 i czas do pełnego limitu.
 Aktualizacja wzorca po świadomej zmianie: UPDATE_PERF_BASELINE=1 python -m pytest tests/test_performance.py
 """
+
 import json
 import os
 import time
 
 import pytest
-
 from conftest import ROOT, public, solve
 
 BASELINE = ROOT / "tests" / "perf_baseline.json"
 CASES = {  # test: (limit z karty [s], tolerancja jakości)
-    "base_01": (10, 0), "base_04": (10, 0), "K5_02": (10, 0),
-    "L5_01": (60, 2), "K4_02": (20, 0), "K3_01": (20, 4),
+    "base_01": (10, 0),
+    "base_04": (10, 0),
+    "K5_02": (10, 0),
+    "L5_01": (60, 2),
+    "K4_02": (20, 0),
+    "K3_01": (20, 4),
 }
 
 

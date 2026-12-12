@@ -1,4 +1,5 @@
 """Wycofanie drużyn w trakcie sezonu (dodatek dla operatora): reguły sprawdzane niezależnie."""
+
 import json
 from pathlib import Path
 
@@ -21,15 +22,18 @@ def _check(raw, orig, r, W, p):
     seen = set()
     for m in r["matches"]:
         for t in (m["home"], m["away"]):
-            assert (m["round"], t) not in seen          # najwyżej jeden mecz w kolejce
+            assert (m["round"], t) not in seen  # najwyżej jeden mecz w kolejce
             seen.add((m["round"], t))
         if m["round"] > p:
             assert m["home"] not in W and m["away"] not in W
-    key = lambda ms: sorted((m["round"], m["home"], m["away"]) for m in ms if m["round"] <= p)
-    assert key(orig) == key(r["matches"])               # rozegrane kolejki bez zmian
+
+    def played(ms):
+        return sorted((m["round"], m["home"], m["away"]) for m in ms if m["round"] <= p)
+
+    assert played(orig) == played(r["matches"])  # rozegrane kolejki bez zmian
     left = sorted((m["home"], m["away"]) for m in orig if m["round"] > p and not {m["home"], m["away"]} & set(W))
     now = sorted((m["home"], m["away"]) for m in r["matches"] if m["round"] > p)
-    assert left == now                                  # te same mecze, ci sami gospodarze
+    assert left == now  # te same mecze, ci sami gospodarze
     ms = raw.get("max_streak", 3)
     for t in raw["teams"]:
         if t in W:
@@ -71,7 +75,9 @@ def test_bonus_challenge_lech_withdraws_min_changes():
     """Wyzwanie dodatkowe organizatorów (K23_02, Lech wycofany po 10. kolejce): cel ≤ 11 zmian,
     wynik sprawdzany sprawdzarką z paczki organizatorów."""
     import importlib.util
+
     from solver.withdrawal import reschedule_min_changes
+
     bonus = Path(__file__).parent.parent / "docs" / "bonus"
     if not (bonus / "sprawdz.py").exists():
         pytest.skip("brak paczki bonus")

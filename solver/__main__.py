@@ -1,4 +1,5 @@
 """Punkt wejścia: python -m solver --input data.json --output result.json [--time-limit S]"""
+
 import time
 
 T0 = time.monotonic()  # limit czasu liczy się od startu programu
@@ -19,8 +20,7 @@ def available_cpus() -> int:
         cpus = min(cpus, len(os.sched_getaffinity(0)))
     except (AttributeError, OSError):
         pass
-    for path, parse in (("/sys/fs/cgroup/cpu.max", lambda s: s.split()),
-                        ("/sys/fs/cgroup/cpu/cpu.cfs_quota_us", None)):
+    for path, parse in (("/sys/fs/cgroup/cpu.max", lambda s: s.split()), ("/sys/fs/cgroup/cpu/cpu.cfs_quota_us", None)):
         try:
             if parse:
                 quota, period = parse(open(path).read())
@@ -60,13 +60,17 @@ def main(argv=None) -> int:
     ap.add_argument("--input", required=True)
     ap.add_argument("--output", required=True)
     ap.add_argument("--time-limit", type=float, help="limit czasu w sekundach (domyślnie wg karty)")
-    ap.add_argument("--workers", type=int, default=None,
-                    help="wątki CP-SAT (domyślnie liczba dostępnych rdzeni albo SOLVER_WORKERS)")
+    ap.add_argument(
+        "--workers",
+        type=int,
+        default=None,
+        help="wątki CP-SAT (domyślnie liczba dostępnych rdzeni albo SOLVER_WORKERS)",
+    )
     args = ap.parse_args(argv)
     writer = Writer(args.output)
 
     try:
-        with open(args.input, encoding="utf-8-sig") as f:   # znacznik BOM na początku pliku nie jest błędem danych
+        with open(args.input, encoding="utf-8-sig") as f:  # znacznik BOM na początku pliku nie jest błędem danych
             raw = json.load(f)
         inst = parse_instance(raw)
     except (InvalidInput, ValueError, OSError) as e:
@@ -80,6 +84,7 @@ def main(argv=None) -> int:
     writer.write({"status": "UNKNOWN"})  # plik istnieje od początku
 
     from .engine import solve  # import OR-Tools dopiero tutaj (INVALID_INPUT odpowiada od razu)
+
     # Kalibracja: czas startu interpretera i wczytania OR-Tools mówi, jak szybka jest maszyna.
     # Na wolniejszej (np. u jury) zostawiamy proporcjonalnie większy zapas na start kontenera,
     # budowę modelu i zapis wyniku; na szybszej więcej czasu idzie na liczenie.
@@ -87,12 +92,16 @@ def main(argv=None) -> int:
     margin = min(0.25 * limit, 1.5 + 0.07 * limit + 2.5 * t_ready)
     deadline = T0 + limit - margin
     workers = args.workers or default_workers(limit)
-    print(f"plan: limit {limit:.0f} s, zapas {margin:.1f} s (start {t_ready:.2f} s), wątki {workers}, "
-          f"drużyny {inst.n}, rundy {inst.legs}, oceniane {inst.scored}", file=sys.stderr)
+    print(
+        f"plan: limit {limit:.0f} s, zapas {margin:.1f} s (start {t_ready:.2f} s), wątki {workers}, "
+        f"drużyny {inst.n}, rundy {inst.legs}, oceniane {inst.scored}",
+        file=sys.stderr,
+    )
     try:
         status = solve(inst, writer, deadline, workers=workers)
     except Exception:  # noqa: BLE001  plik wyniku już istnieje (UNKNOWN albo najlepszy terminarz)
         import traceback
+
         traceback.print_exc()
         status = "błąd wewnętrzny; zostaje wynik zapisany wcześniej,"
     print(f"{status} in {time.monotonic() - T0:.2f} s", file=sys.stderr)
