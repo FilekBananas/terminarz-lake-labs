@@ -1,0 +1,10 @@
+.venv
+.git
+results
+results_*.txt
+tests
+__pycache__
+*.pyc
+.api_key
+.openai_key
+.playwright-mcp
