@@ -722,7 +722,7 @@ class ChatState:
     def atrakcyjnosc(self, rozloz=False):
         r, out = self._hits()
         if rozloz:
-            self.data["spread_hits"] = {"id": "HITY", "matches": [p["teams"] for p in r["top"]]}
+            self.data["spread_hits"] = {"id": "HITY", "matches": [p["teams"] for p in r["top"]], "big_stadium": True}
             self._set(f"Dodano warunek HITY: {len(r['top'])} hitów w różnych kolejkach")
             self.ui.append({"type": "highlight", "id": "HITY"})
             wynik = self.przelicz()

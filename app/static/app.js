@@ -3297,7 +3297,7 @@ function spreadHits() {
   const res = att.cache.get(key);
   if (!res?.top?.length || !state.data) return;
   att.before = { key, breaks: state.model?.totalBreaks ?? null, clash: res.clash_rounds.length, noHit: res.no_hit_rounds.length };
-  state.data.spread_hits = { id: 'HITY', matches: res.top.map((x) => x.teams) };
+  state.data.spread_hits = { id: 'HITY', matches: res.top.map((x) => x.teams), big_stadium: true };
   afterStructuralChange({ flashId: 'HITY' });
   solve();
 }

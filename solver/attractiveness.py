@@ -53,6 +53,41 @@ STAR_POWER: dict[str, int] = {
     "chrobry": 32,
     "znicz": 30,
 }
+# Przybliżona pojemność stadionów (tys. miejsc); dane mogą podać własne w polu `stadium_capacity`.
+STADIUMS: dict[str, int] = {
+    "slask": 45,
+    "lech": 42,
+    "lechia": 41,
+    "wisla": 33,
+    "legia": 31,
+    "gornik": 31,
+    "jagiellonia": 22,
+    "pogon": 21,
+    "widzew": 18,
+    "lks": 18,
+    "stomil": 17,
+    "zaglebie": 16,
+    "korona": 15,
+    "cracovia": 15,
+    "motor": 15,
+    "gks": 15,
+    "arka": 15,
+    "odra": 12,
+    "piast": 10,
+    "ruch": 9,
+    "radomiak": 8,
+    "polonia": 7,
+    "stal": 7,
+    "miedz": 6,
+    "rakow": 6,
+    "warta": 5,
+    "termalica": 5,
+    "resovia": 3,
+    "chrobry": 3,
+    "puszcza": 2,
+    "znicz": 2,
+    "wieczysta": 1,
+}
 DEFAULT_STAR = 40
 DERBY_KM = 55  # drużyny bliżej niż tyle km to derby (to samo miasto, aglomeracja, sąsiedzi)
 DERBY_BONUS = 40
@@ -235,3 +270,27 @@ def analyze(data: dict, matches: list[dict]) -> dict:
         "star_power": {t: star_of(data, t) for t in data.get("teams", [])},
         "example_values": not data.get("star_power"),
     }
+
+
+def capacity_of(data: dict, team: str) -> int:
+    given = (data.get("stadium_capacity") or {}).get(team)
+    if isinstance(given, (int, float)) and not isinstance(given, bool):
+        return int(given)
+    return next((STADIUMS[w] for w in _norm(team).split() if w in STADIUMS), 0)
+
+
+def prefer_big_stadiums(inst, data: dict, matches: list[dict], hits: list[list[str]]) -> tuple[list[dict], list[dict]]:
+    """Hity na większych stadionach, w miarę możliwości: gospodarz hitu z mniejszym stadionem zamienia się
+    z gościem tylko wtedy, gdy terminarz nadal spełnia wszystkie twarde warunki (niezależny sprawdzacz)."""
+    from .check import hard_violations
+
+    keys = {frozenset(p) for p in hits if len(p) == 2}
+    games = [(int(m["round"]), m["home"], m["away"]) for m in matches]
+    moved = []
+    for k, (r, h, a) in enumerate(games):
+        if frozenset((h, a)) in keys and capacity_of(data, a) > capacity_of(data, h):
+            trial = games[:k] + [(r, a, h)] + games[k + 1 :]
+            if not hard_violations(inst, trial):
+                games = trial
+                moved.append({"round": r, "home": a, "away": h})
+    return [{"round": r, "home": h, "away": a} for r, h, a in games], moved

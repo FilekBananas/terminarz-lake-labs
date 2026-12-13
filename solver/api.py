@@ -67,8 +67,24 @@ def solve_dict(raw: dict, time_limit: float = 10.0, workers: int = 8) -> dict:
     if res["status"] == "INFEASIBLE_PROVEN":
         res["conflict_details"] = [{"id": c, "text": describe(inst, c)} for c in res.get("conflict", [])]
     if res["status"] == "FEASIBLE":
+        _big_stadiums(raw, inst, res)
         res["home_away"] = home_away_matrix(inst, res["matches"])
     return res
+
+
+def _big_stadiums(raw: dict, inst: Instance, res: dict) -> None:
+    """Dodatek aplikacji: hity (pole spread_hits z big_stadium) na większych stadionach, w miarę możliwości."""
+    from .attractiveness import prefer_big_stadiums
+    from .output import count_breaks
+
+    sh = raw.get("spread_hits")
+    if not isinstance(sh, dict) or not sh.get("big_stadium"):
+        return
+    res["matches"], moved = prefer_big_stadiums(inst, raw, res["matches"], sh.get("matches") or [])
+    res.setdefault("penalties", {})["breaks"] = count_breaks(
+        inst, [(m["round"], m["home"], m["away"]) for m in res["matches"]]
+    )
+    res["big_stadium_moves"] = moved
 
 
 def home_away_matrix(inst: Instance, matches: list[dict]) -> dict:
